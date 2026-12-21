@@ -1,0 +1,101 @@
+import json
+import os
+import signal
+import sys
+
+from PySide6.QtCore import QObject, QProcess, Signal
+
+
+class JobRunner(QObject):
+    """Keep Qt responsive and allow cancellation during model loading/inference."""
+
+    progress = Signal(str)
+    succeeded = Signal(dict)
+    failed = Signal(str)
+    cancelled = Signal()
+    finished = Signal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.process = QProcess(self)
+        self.process.readyReadStandardOutput.connect(self._read_stdout)
+        self.process.readyReadStandardError.connect(self._read_stderr)
+        self.process.finished.connect(self._done)
+        self.process.errorOccurred.connect(self._process_error)
+        self._settled = True
+        self._buffer = bytearray()
+        self._stderr = bytearray()
+        self._result = None
+        self._error = None
+        self._cancelled = False
+
+    @property
+    def busy(self) -> bool:
+        return not self._settled
+
+    def start(self, arguments: list[str]) -> None:
+        if self.busy:
+            raise RuntimeError("A job is already running.")
+        self._buffer.clear()
+        self._stderr.clear()
+        self._result = None
+        self._error = None
+        self._cancelled = False
+        self._settled = False
+        self.process.start(sys.executable, ["-u", "-m", "rhythmokie.worker", *arguments])
+
+    def cancel(self) -> None:
+        if not self.busy:
+            return
+        self._cancelled = True
+        pid = self.process.processId()
+        # Linux workers create a session so FFmpeg is also stopped on cancellation.
+        if sys.platform == "linux" and pid:
+            try:
+                os.killpg(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                self.process.kill()
+        else:
+            self.process.kill()
+
+    def _read_stdout(self) -> None:
+        self._buffer.extend(bytes(self.process.readAllStandardOutput()))
+        while b"\n" in self._buffer:
+            line, _, rest = self._buffer.partition(b"\n")
+            self._buffer = bytearray(rest)
+            try:
+                event = json.loads(line)
+                kind = event.get("event")
+                if kind == "progress":
+                    self.progress.emit(event["message"])
+                elif kind == "result":
+                    self._result = event["result"]
+                elif kind == "error":
+                    self._error = event["message"]
+            except (ValueError, KeyError, AttributeError):
+                self._error = "The processing engine returned an invalid response."
+
+    def _read_stderr(self) -> None:
+        self._stderr.extend(bytes(self.process.readAllStandardError()))
+        self._stderr = self._stderr[-8000:]
+
+    def _process_error(self, error: QProcess.ProcessError) -> None:
+        if error == QProcess.ProcessError.FailedToStart and not self._settled:
+            self._settled = True
+            self.failed.emit(self.process.errorString())
+            self.finished.emit()
+
+    def _done(self, code: int, status: QProcess.ExitStatus) -> None:
+        if self._settled:
+            return
+        self._read_stdout()
+        self._read_stderr()
+        self._settled = True
+        if self._cancelled:
+            self.cancelled.emit()
+        elif code == 0 and status == QProcess.ExitStatus.NormalExit and self._result:
+            self.succeeded.emit(self._result)
+        else:
+            details = self._stderr.decode("utf-8", errors="replace")[-2500:]
+            self.failed.emit(self._error or f"Processing stopped unexpectedly.\n{details}")
+        self.finished.emit()

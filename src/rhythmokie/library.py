@@ -1,0 +1,166 @@
+"""Durable song library and queue. Paths inside the database are relative to its root."""
+
+import json
+import re
+import sqlite3
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+ACTIVE_STATUSES = ("processing", "downloading", "separating", "analyzing")
+STATUSES = (*ACTIVE_STATUSES, "queued", "ready", "failed", "cancelled")
+
+
+def youtube_url(value: str) -> tuple[str, str]:
+    """Accept individual YouTube videos and strip playlist/tracking parameters."""
+    value = value.strip()
+    if "://" not in value:
+        value = "https://" + value
+    parts = urlsplit(value)
+    host = (parts.hostname or "").lower()
+    if parts.scheme not in ("http", "https") or parts.username or parts.password:
+        raise ValueError("Use a YouTube video link.")
+    if parts.port not in (None, 80, 443):
+        raise ValueError("Use a standard YouTube video link.")
+    segments = parts.path.strip("/").split("/")
+    video_id = ""
+    if host in ("youtu.be", "www.youtu.be") and len(segments) == 1:
+        video_id = segments[0]
+    elif host in ("youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"):
+        if parts.path.rstrip("/") == "/watch":
+            video_id = parse_qs(parts.query).get("v", [""])[0]
+        elif len(segments) == 2 and segments[0] in ("shorts", "live", "embed"):
+            video_id = segments[1]
+    if not re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id):
+        raise ValueError("Use an individual YouTube video link, one per line.")
+    return video_id, f"https://www.youtube.com/watch?v={video_id}"
+
+
+class Library:
+    def __init__(self, root: Path):
+        self.root = root.expanduser().resolve()
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.database = self.root / "library.sqlite3"
+        with self.connect() as db:
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS songs (
+                    position INTEGER PRIMARY KEY AUTOINCREMENT,
+                    id TEXT NOT NULL UNIQUE,
+                    url TEXT NOT NULL UNIQUE,
+                    title TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'queued',
+                    error TEXT NOT NULL DEFAULT '',
+                    model TEXT NOT NULL,
+                    device TEXT NOT NULL,
+                    source TEXT,
+                    audio TEXT,
+                    metadata TEXT,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )
+            """)
+
+    @contextmanager
+    def connect(self):
+        db = sqlite3.connect(self.database, timeout=15)
+        db.row_factory = sqlite3.Row
+        try:
+            with db:
+                yield db
+        finally:
+            db.close()
+
+    def songs(self) -> list[dict]:
+        with self.connect() as db:
+            return [dict(row) for row in db.execute("SELECT * FROM songs ORDER BY position")]
+
+    def get(self, song_id: str) -> dict:
+        with self.connect() as db:
+            row = db.execute("SELECT * FROM songs WHERE id = ?", (song_id,)).fetchone()
+        if row is None:
+            raise ValueError("Song is no longer in this library.")
+        return dict(row)
+
+    def enqueue(self, text: str, model: str = "htdemucs", device: str = "auto") -> tuple[int, int]:
+        from rhythmokie.engine.separator import MODELS
+
+        if model not in MODELS or device not in ("auto", "cpu", "cuda"):
+            raise ValueError("Unsupported model or device.")
+        videos = []
+        for number, line in enumerate(text.splitlines(), 1):
+            if line.strip():
+                try:
+                    videos.append(youtube_url(line))
+                except ValueError as error:
+                    raise ValueError(f"Line {number}: {error}") from error
+        if not videos:
+            raise ValueError("Paste at least one YouTube video link.")
+        now = datetime.now(timezone.utc).isoformat()
+        count = 0
+        with self.connect() as db:
+            for song_id, url in videos:
+                cursor = db.execute(
+                    "INSERT OR IGNORE INTO songs "
+                    "(id,url,title,model,device,created_at,updated_at) VALUES (?,?,?,?,?,?,?)",
+                    (song_id, url, url, model, device, now, now),
+                )
+                count += cursor.rowcount
+        return count, len(videos) - count
+
+    def update(self, song_id: str, **fields) -> None:
+        allowed = {"title", "status", "error", "source", "audio", "metadata"}
+        if not fields or not fields.keys() <= allowed:
+            raise ValueError("Unsupported library update.")
+        if "status" in fields and fields["status"] not in STATUSES:
+            raise ValueError("Unknown queue status.")
+        fields["updated_at"] = datetime.now(timezone.utc).isoformat()
+        assignments = ", ".join(f"{name} = ?" for name in fields)
+        with self.connect() as db:
+            cursor = db.execute(
+                f"UPDATE songs SET {assignments} WHERE id = ?", (*fields.values(), song_id)
+            )
+            if cursor.rowcount != 1:
+                raise ValueError("Song is no longer in this library.")
+
+    def path(self, relative: str) -> Path:
+        if not relative:
+            raise ValueError("This song has no saved audio yet.")
+        path = (self.root / relative).resolve()
+        if not path.is_relative_to(self.root):
+            raise ValueError("Song path is outside the library.")
+        return path
+
+    def relative(self, path: Path) -> str:
+        return str(path.resolve().relative_to(self.root))
+
+    def recover(self) -> None:
+        """Called once by the controller while holding the exclusive queue lock."""
+        for song in self.songs():
+            if song["status"] in ACTIVE_STATUSES:
+                self.update(song["id"], status="queued", error="Interrupted; ready to resume.")
+            elif song["status"] == "ready":
+                try:
+                    valid = self.path(song["audio"]).is_file() and self.path(song["metadata"]).is_file()
+                except (ValueError, OSError):
+                    valid = False
+                if not valid:
+                    self.update(song["id"], status="failed", error="Saved files missing. Retry song.")
+
+    def ready_result(self, song_id: str) -> dict:
+        song = self.get(song_id)
+        if song["status"] != "ready":
+            raise ValueError("This song is not ready yet.")
+        audio, metadata = self.path(song["audio"]), self.path(song["metadata"])
+        if not audio.is_file() or not metadata.is_file():
+            raise ValueError("Saved files are missing. Retry this song to prepare it again.")
+        analysis = json.loads(metadata.read_text(encoding="utf-8"))
+        if not isinstance(analysis, dict) or not {"key", "bpm", "chords", "duration"} <= analysis.keys():
+            raise ValueError("Saved chord data is invalid. Retry this song.")
+        if not isinstance(analysis["chords"], list):
+            raise ValueError("Saved chord data is invalid. Retry this song.")
+        return {
+            "action": "analyze", "song_id": song_id, "title": song["title"],
+            "audio": str(audio), "metadata": str(metadata), "analysis": analysis,
+            "folder": str(audio.parent),
+        }

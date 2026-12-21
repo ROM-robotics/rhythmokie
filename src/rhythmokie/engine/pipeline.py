@@ -1,0 +1,130 @@
+import hashlib
+import json
+import re
+import shutil
+import tempfile
+from pathlib import Path
+from typing import Callable
+from uuid import uuid4
+
+import soundfile as sf
+
+from rhythmokie.engine.analysis import analyze
+from rhythmokie.engine.audio import SAMPLE_RATE, decode, mix_stems
+from rhythmokie.engine.separator import MODELS, SOURCES, separate
+
+CACHE_VERSION = "demucs-4.0.1-float-v1"
+MIXES = {
+    "no_vocals": ("drums", "bass", "other"),
+    "rhythm": ("drums", "bass"),
+    "no_rhythm": ("vocals", "other"),
+}
+ACTIONS = (*MIXES, "analyze")
+
+
+def fingerprint(source: Path, model: str) -> str:
+    digest = hashlib.sha256(f"{CACHE_VERSION}:{model}".encode())
+    with source.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def cached_stems(directory: Path) -> dict[str, Path] | None:
+    try:
+        manifest = json.loads((directory / "manifest.json").read_text())
+        if manifest["version"] != CACHE_VERSION:
+            return None
+        paths = {name: directory / f"{name}.wav" for name in SOURCES}
+        for path in paths.values():
+            info = sf.info(path)
+            if (
+                info.samplerate != SAMPLE_RATE
+                or info.channels != 2
+                or info.frames != manifest["frames"]
+                or info.subtype != "FLOAT"
+            ):
+                return None
+        return paths
+    except (OSError, ValueError, KeyError, TypeError, sf.LibsndfileError):
+        return None
+
+
+def run(
+    source: Path,
+    output: Path,
+    cache: Path,
+    action: str,
+    model: str = "htdemucs",
+    device: str = "auto",
+    report: Callable[[str], None] = lambda _: None,
+) -> dict:
+    source = source.resolve(strict=True)
+    if not source.is_file():
+        raise ValueError("Select an audio file.")
+    if action not in ACTIONS or model not in MODELS:
+        raise ValueError("Unsupported action or model.")
+    cache.mkdir(parents=True, exist_ok=True)
+    output.mkdir(parents=True, exist_ok=True)
+    report("Checking audio cache…")
+    key = fingerprint(source, model)
+    directory = cache / key
+    stems = cached_stems(directory)
+    if stems is None:
+        # Temporary directories never count as a completed cache entry.
+        with tempfile.TemporaryDirectory(prefix="rhythmokie-", dir=cache) as temporary:
+            staging = Path(temporary)
+            report("Decoding audio…")
+            decoded = staging / "input.wav"
+            decode(source, decoded)
+            separate(decoded, staging, model, device, report)
+            if fingerprint(source, model) != key:
+                raise RuntimeError("The source file changed during processing. Please try again.")
+            frames = sf.info(staging / "vocals.wav").frames
+            (staging / "manifest.json").write_text(
+                json.dumps(
+                    {
+                        "version": CACHE_VERSION,
+                        "frames": frames,
+                        "model": model,
+                    }
+                )
+            )
+            decoded.unlink()
+            if directory.exists():
+                shutil.rmtree(directory)
+            staging.rename(directory)
+        stems = cached_stems(directory)
+        if stems is None:
+            raise RuntimeError("Could not validate the separated stems.")
+    else:
+        report("Reusing cached stems…")
+    slug = re.sub(r"[^\w .-]+", "_", source.stem, flags=re.UNICODE).strip(" .")[:80]
+    # Each completed action has its own folder; never overwrite an earlier export.
+    job_directory = output / f"{slug or 'song'}-{action}-{uuid4().hex[:8]}"
+    job_directory.mkdir()
+    try:
+        if action == "analyze":
+            target = job_directory / "instrumental.wav"
+            report("Preparing instrumental for chord, key and tempo analysis…")
+            mix_stems(stems, MIXES["no_vocals"], target)
+            report("Estimating key, BPM and chord timeline…")
+            analysis = analyze(target).to_dict()
+            metadata = job_directory / "chords.json"
+            metadata.write_text(
+                json.dumps(analysis, indent=2, ensure_ascii=False), encoding="utf-8"
+            )
+            return {
+                "action": action,
+                "audio": str(target),
+                "analysis": analysis,
+                "metadata": str(metadata),
+                "folder": str(job_directory),
+            }
+        report("Mixing and exporting 24-bit WAV…")
+        target = job_directory / f"{action}.wav"
+        mix_stems(stems, MIXES[action], target)
+        return {"action": action, "audio": str(target), "folder": str(job_directory)}
+    except BaseException:
+        shutil.rmtree(job_directory, ignore_errors=True)
+        raise
