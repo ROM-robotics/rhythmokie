@@ -14,7 +14,7 @@ def test_actions_reuse_cache_and_preserve_input(song, tmp_path, fake_separator):
     output, cache = tmp_path / "exports", tmp_path / "cache"
     folders = []
     source_samples = sf.read(song)[0]
-    for action, multiplier in (("no_vocals", 6), ("rhythm", 3), ("no_rhythm", 7)):
+    for action, multiplier in (("no_vocals", 6), ("no_vocals", 6), ("no_vocals", 6)):
         result = run(song, output, cache, action)
         folders.append(result["folder"])
         samples, rate = sf.read(result["audio"])
@@ -23,17 +23,17 @@ def test_actions_reuse_cache_and_preserve_input(song, tmp_path, fake_separator):
     assert len(fake_separator) == 1
     assert len(set(folders)) == 3
     assert song.read_bytes() == original
-    result = run(song, output, cache, "rhythm")
+    result = run(song, output, cache, "no_vocals")
     assert result["folder"] not in folders
 
 
 def test_bad_cache_is_rebuilt(song, tmp_path, fake_separator):
     cache = tmp_path / "cache"
-    run(song, tmp_path / "out", cache, "rhythm")
+    run(song, tmp_path / "out", cache, "no_vocals")
     directory = cache / fingerprint(song, "htdemucs")
     (directory / "bass.wav").write_text("truncated")
     assert cached_stems(directory) is None
-    run(song, tmp_path / "out", cache, "rhythm")
+    run(song, tmp_path / "out", cache, "no_vocals")
     assert len(fake_separator) == 2
 
 
@@ -67,7 +67,7 @@ def test_failure_does_not_create_valid_cache(song, tmp_path, monkeypatch):
 
 def test_worker_protocol_with_cached_stems(song, tmp_path, fake_separator):
     cache, output = tmp_path / "cache", tmp_path / "out"
-    run(song, output, cache, "rhythm")
+    run(song, output, cache, "no_vocals")
     process = subprocess.run(
         [
             sys.executable,
@@ -105,7 +105,7 @@ def test_worker_missing_input_returns_error(tmp_path):
             "--cache",
             str(tmp_path),
             "--action",
-            "rhythm",
+            "no_vocals",
         ],
         capture_output=True,
         text=True,
@@ -115,6 +115,31 @@ def test_worker_missing_input_returns_error(tmp_path):
     assert json.loads(process.stdout)["event"] == "error"
 
 
+def test_worker_can_run_as_its_own_process_group_leader(tmp_path):
+    process = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "rhythmokie.worker",
+            "--source",
+            str(tmp_path / "missing.mp3"),
+            "--output",
+            str(tmp_path),
+            "--cache",
+            str(tmp_path),
+            "--action",
+            "no_vocals",
+        ],
+        start_new_session=True,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert process.returncode == 1
+    assert json.loads(process.stdout)["event"] == "error"
+    assert "Operation not permitted" not in process.stderr
+
+
 def test_failed_export_is_removed(song, tmp_path, fake_separator, monkeypatch):
     def fail(*args):
         raise OSError("disk full")
@@ -122,6 +147,6 @@ def test_failed_export_is_removed(song, tmp_path, fake_separator, monkeypatch):
     monkeypatch.setattr("rhythmokie.engine.pipeline.mix_stems", fail)
     output, cache = tmp_path / "out", tmp_path / "cache"
     with pytest.raises(OSError, match="disk full"):
-        run(song, output, cache, "rhythm")
+        run(song, output, cache, "no_vocals")
     assert not list(output.iterdir())
     assert cached_stems(cache / fingerprint(song, "htdemucs"))

@@ -11,7 +11,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import soundfile as sf
 
-ACTIVE_STATUSES = ("processing", "downloading", "separating", "analyzing")
+ACTIVE_STATUSES = ("processing", "downloading", "separating", "analyzing", "transcribing")
 STATUSES = (*ACTIVE_STATUSES, "queued", "ready", "failed", "cancelled")
 
 
@@ -203,7 +203,7 @@ class Library:
                 raise ValueError("Saved audio is empty. Retry this song.")
         except sf.LibsndfileError as error:
             raise ValueError("Saved audio is damaged. Retry this song.") from error
-        return {
+        result = {
             "action": "analyze",
             "song_id": song_id,
             "title": song["title"],
@@ -211,4 +211,58 @@ class Library:
             "metadata": str(metadata),
             "analysis": analysis,
             "folder": str(audio.parent),
+            "practice_ready": False,
+            "lyrics_override_path": str(self.root / "songs" / song_id / "user_lyrics.json"),
         }
+        from rhythmokie.engine.lyrics import empty_lyrics
+
+        result["lyrics"] = empty_lyrics()
+        if song["source"]:
+            original = self.path(song["source"])
+            if original.is_file():
+                result["tracks"] = {
+                    "vocal_on_rhythm_on": str(original),
+                    "vocal_off_rhythm_on": str(audio),
+                }
+        practice_file = metadata.parent / "practice.json"
+        if practice_file.is_file():
+            try:
+                practice = json.loads(practice_file.read_text(encoding="utf-8"))
+                from rhythmokie.engine.practice import MODES, PRACTICE_VERSION
+
+                if practice["version"] != PRACTICE_VERSION:
+                    raise ValueError("Practice files need updating.")
+                tracks = {}
+                for name in MODES:
+                    target = (metadata.parent / practice["tracks"][name]).resolve()
+                    if not target.is_relative_to(metadata.parent) or not target.is_file():
+                        raise ValueError("A playback mode is missing.")
+                    tracks[name] = str(target)
+                lyrics_path = (metadata.parent / practice["lyrics"]).resolve()
+                if not lyrics_path.is_relative_to(metadata.parent):
+                    raise ValueError("Invalid lyrics path.")
+                lyrics = json.loads(lyrics_path.read_text(encoding="utf-8"))
+                if not isinstance(lyrics, dict) or not isinstance(lyrics.get("segments"), list):
+                    raise ValueError("Invalid lyrics data.")
+                result.update(
+                    action="practice",
+                    tracks=tracks,
+                    lyrics=lyrics
+                    if lyrics.get("status") in ("linked", "imported")
+                    else empty_lyrics(),
+                    lyrics_path=str(lyrics_path),
+                    practice_ready=True,
+                )
+            except (OSError, ValueError, KeyError, TypeError) as error:
+                result["practice_error"] = str(error)
+        override = Path(result["lyrics_override_path"])
+        if override.is_file():
+            try:
+                lyrics = json.loads(override.read_text(encoding="utf-8"))
+                if isinstance(lyrics, dict) and isinstance(lyrics.get("segments"), list):
+                    result["lyrics"] = (
+                        lyrics if lyrics.get("status") in ("linked", "imported") else empty_lyrics()
+                    )
+            except (OSError, ValueError):
+                pass
+        return result

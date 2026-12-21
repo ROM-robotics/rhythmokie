@@ -16,10 +16,8 @@ from rhythmokie.engine.separator import MODELS, SOURCES, separate
 CACHE_VERSION = "demucs-4.0.1-float-v1"
 MIXES = {
     "no_vocals": ("drums", "bass", "other"),
-    "rhythm": ("drums", "bass"),
-    "no_rhythm": ("vocals", "other"),
 }
-ACTIONS = (*MIXES, "analyze")
+ACTIONS = (*MIXES, "analyze", "practice")
 
 
 def fingerprint(source: Path, model: str) -> str:
@@ -104,6 +102,10 @@ def run(
     job_directory = output / f"{slug or 'song'}-{action}-{uuid4().hex[:8]}"
     job_directory.mkdir()
     try:
+        if action == "practice":
+            from rhythmokie.engine.practice import prepare_practice
+
+            return prepare_practice(source, stems, job_directory, device, report)
         if action == "analyze":
             target = job_directory / "instrumental.wav"
             report("Preparing instrumental for chord, key and tempo analysis…")

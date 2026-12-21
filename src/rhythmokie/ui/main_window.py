@@ -1,3 +1,5 @@
+import hashlib
+import json
 from bisect import bisect_right
 from pathlib import Path
 
@@ -8,16 +10,17 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
     QFileDialog,
-    QFrame,
     QGridLayout,
     QHBoxLayout,
     QHeaderView,
     QLabel,
+    QLayout,
     QLineEdit,
     QMainWindow,
     QMessageBox,
     QProgressBar,
     QPushButton,
+    QScrollArea,
     QSlider,
     QTableWidget,
     QTableWidgetItem,
@@ -26,42 +29,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from rhythmokie.engine.lyrics import empty_lyrics
+from rhythmokie.engine.sheet_alignment import sheet_timeline
+from rhythmokie.ui.chord_display import AnimatedChord
 from rhythmokie.ui.jobs import JobRunner
 from rhythmokie.ui.library_panel import LibraryPanel
-
-STYLE = """
-QWidget { background: #111620; color: #e8ecf5; font-size: 14px; }
-QMainWindow { background: #111620; }
-QLabel#title { font-size: 30px; font-weight: 700; color: #9af1d7; }
-QLabel#muted { color: #a6b1c4; }
-QFrame#panel { background: #1a2230; border-radius: 12px; }
-QFrame#panel QLabel { background: transparent; }
-QPushButton { background: #29374b; border: 1px solid #3b4b62;
-              border-radius: 7px; padding: 10px 16px; }
-QPushButton:hover { background: #354961; }
-QPushButton:disabled { color: #657187; background: #1c2431; border-color: #293143; }
-QPushButton#primary { background: #73dfbb; color: #10251f; font-weight: 700; }
-QPushButton#primary:hover { background: #a2f0d6; }
-QPushButton#primary:disabled { background: #29483f; color: #7a968d; }
-QLineEdit, QComboBox { background: #1a2230; border: 1px solid #364359;
-                       border-radius: 6px; padding: 8px; }
-QTableWidget { background: #17202d; alternate-background-color: #1d2939;
-               border: 1px solid #364359; gridline-color: #29374b; }
-QHeaderView::section { background: #29374b; color: #d8e3f0; border: 0; padding: 9px; }
-QTableWidget::item:selected { background: #335a58; color: #c3ffee; }
-QProgressBar { border: 1px solid #364359; border-radius: 5px; text-align: center; }
-QProgressBar::chunk { background: #73dfbb; }
-QSlider::groove:horizontal { height: 6px; background: #364359; border-radius: 3px; }
-QSlider::handle:horizontal { width: 14px; margin: -5px 0; background: #73dfbb;
-                            border-radius: 7px; }
-"""
-
-LABELS = {
-    "no_vocals": "Instrumental · Vocal removed",
-    "rhythm": "Rhythm · Drums + bass",
-    "no_rhythm": "No rhythm · Vocals + other",
-    "analyze": "Instrumental · Chord analysis",
-}
+from rhythmokie.ui.song_sheet import SongSheetWindow
+from rhythmokie.ui.theme import ProfileBackground, apply_theme
 
 
 def clock_time(seconds: float) -> str:
@@ -74,13 +48,21 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle("Rhythmokie — Vocal & Rhythm Studio")
         self.resize(1180, 980)
-        self.setMinimumSize(1000, 900)
-        self.setStyleSheet(STYLE)
+        self.setMinimumSize(1000, 700)
+        apply_theme()
         self.source: Path | None = None
         self.last_folder: Path | None = None
         self.chords: list[dict] = []
         self._close_pending = False
+        self._window_closing = False
         self._queue_busy = False
+        self._current_result: dict | None = None
+        self._mode_indices: dict[tuple[bool, bool], int] = {}
+        self._index_modes: dict[int, tuple[bool, bool]] = {}
+        self._pending_seek = None
+        self._upgrade_id = None
+        self._lyrics_target: dict | None = None
+        self.song_window: SongSheetWindow | None = None
         default_library = (
             Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.MusicLocation))
             / "Rhythmokie"
@@ -93,8 +75,14 @@ class MainWindow(QMainWindow):
         self.runner.progress.connect(self._status)
         self.runner.succeeded.connect(self._completed)
         self.runner.failed.connect(self._failed)
-        self.runner.cancelled.connect(lambda: self._status("Cancelled. You can start another job."))
+        self.runner.cancelled.connect(self._job_cancelled)
         self.runner.finished.connect(self._job_finished)
+        self.lyrics_runner = JobRunner(self)
+        self.lyrics_runner.succeeded.connect(self._lyrics_loaded)
+        self.lyrics_runner.failed.connect(
+            lambda message: self._status(f"Cannot load song sheet: {message}")
+        )
+        self.lyrics_runner.finished.connect(self._lyrics_finished)
         self.player = QMediaPlayer(self)
         self.audio_output = QAudioOutput(self)
         self.audio_output.setVolume(0.8)
@@ -103,23 +91,33 @@ class MainWindow(QMainWindow):
         self.player.durationChanged.connect(self._duration_changed)
         self.player.playbackStateChanged.connect(self._playback_changed)
         self.player.errorOccurred.connect(self._playback_error)
+        self.player.mediaStatusChanged.connect(self._media_status_changed)
         self._build_ui()
         self._set_busy(False)
 
     def _build_ui(self) -> None:
-        root = QWidget()
-        self.setCentralWidget(root)
+        root = ProfileBackground()
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(root)
+        scroll.setStyleSheet("QScrollArea { border: 0; }")
+        self.setCentralWidget(scroll)
         layout = QVBoxLayout(root)
+        layout.setSizeConstraint(QLayout.SizeConstraint.SetMinimumSize)
         layout.setContentsMargins(28, 24, 28, 24)
         layout.setSpacing(14)
         title = QLabel("Rhythmokie")
         title.setObjectName("title")
-        layout.addWidget(title)
-        subtitle = QLabel("Vocal ဖျောက်ပါ · Rhythm ခွဲထုတ်ပါ · Chords နဲ့ လေ့ကျင့်ပါ")
-        subtitle.setObjectName("muted")
-        layout.addWidget(subtitle)
-
+        title_row = QHBoxLayout()
+        title_row.addWidget(title, 1)
+        self.lyrics_search_button = QPushButton("သီချင်းစာသားရှာရန်")
+        self.lyrics_search_button.clicked.connect(
+            lambda: QDesktopServices.openUrl(QUrl("https://studiomaj7.com/songs"))
+        )
+        title_row.addWidget(self.lyrics_search_button)
+        layout.addLayout(title_row)
         self.source_tabs = QTabWidget()
+        self.source_tabs.setMinimumHeight(335)
         local = QWidget()
         local_layout = QVBoxLayout(local)
         local_layout.setContentsMargins(8, 12, 8, 8)
@@ -156,38 +154,21 @@ class MainWindow(QMainWindow):
         local_layout.addLayout(settings)
 
         options = QHBoxLayout()
-        options.addWidget(QLabel("Model"))
+        model_label = QLabel("Model")
+        model_label.setProperty("headerLabel", True)
+        options.addWidget(model_label)
         options.addWidget(self.model, 1)
-        options.addWidget(QLabel("Device"))
+        device_label = QLabel("Device")
+        device_label.setProperty("headerLabel", True)
+        options.addWidget(device_label)
         options.addWidget(self.device)
         layout.addLayout(options)
 
-        panel = QFrame()
-        panel.setObjectName("panel")
-        actions = QGridLayout(panel)
-        actions.setContentsMargins(16, 16, 16, 16)
-        self.action_buttons = []
-        for row, column, label, action in (
-            (0, 0, "Vocal ဖျောက်မယ် / Remove vocal", "no_vocals"),
-            (0, 1, "Rhythm ခွဲထုတ်မယ် / Extract rhythm", "rhythm"),
-            (1, 0, "Chords · Key · BPM ပြမယ်", "analyze"),
-            (1, 1, "Rhythm ဖျောက်မယ် / Remove rhythm", "no_rhythm"),
-        ):
-            button = QPushButton(label)
-            button.setMinimumHeight(48)
-            if action == "no_vocals":
-                button.setObjectName("primary")
-            button.clicked.connect(lambda checked=False, a=action: self._start(a))
-            actions.addWidget(button, row, column)
-            self.action_buttons.append(button)
-        note = QLabel(
-            "Rhythm = drums + bass. No rhythm = vocals + other instruments.\n"
-            "First use downloads the model; later jobs reuse the separated stems."
-        )
-        note.setObjectName("muted")
-        note.setWordWrap(True)
-        actions.addWidget(note, 2, 0, 1, 2)
-        local_layout.addWidget(panel)
+        self.prepare_button = QPushButton("Prepare song")
+        self.prepare_button.setObjectName("primary")
+        self.prepare_button.clicked.connect(lambda: self._start("practice"))
+        self.action_buttons = [self.prepare_button]
+        local_layout.addWidget(self.prepare_button)
         self.library_panel = LibraryPanel(
             self._library_root,
             lambda: (self.model.currentData(), self.device.currentData()),
@@ -196,9 +177,48 @@ class MainWindow(QMainWindow):
         self.library_panel.song_selected.connect(self._library_song_selected)
         self.library_panel.progress.connect(self._status)
         self.library_panel.activity_changed.connect(self._queue_activity)
+        self.library_panel.selection_updated.connect(self._update_song_controls)
         self.source_tabs.addTab(self.library_panel, "YouTube queue & library")
         self.source_tabs.addTab(local, "Local audio tools")
+        self.source_tabs.currentChanged.connect(self._update_song_controls)
         layout.addWidget(self.source_tabs)
+
+        controls = QHBoxLayout()
+        self.vocal_button = QPushButton("Vocal: Off")
+        self.vocal_button.setCheckable(True)
+        self.vocal_button.setToolTip("မူလအဆိုတော်အသံ ဖျောက်/ထည့်ရန်")
+        self.vocal_button.toggled.connect(self._toggle_stems)
+        self.rhythm_button = QPushButton("Rhythm: On")
+        self.rhythm_button.setCheckable(True)
+        self.rhythm_button.setChecked(True)
+        self.rhythm_button.setToolTip("Rhythm guitar တီးခတ်မှု ဖျောက်/ထည့်ရန်")
+        self.rhythm_button.toggled.connect(self._toggle_stems)
+        self.sing_button = self.library_panel.sing_button
+        self.sing_button.setText("Sing selected")
+        self.sing_button.clicked.disconnect()
+        self.sing_button.clicked.connect(self._sing_selected)
+        for button in (self.vocal_button, self.rhythm_button, self.sing_button):
+            button.setMinimumHeight(48)
+            controls.addWidget(button, 1)
+        layout.addLayout(controls)
+
+        sheet_row = QHBoxLayout()
+        self.lyrics_url = QLineEdit()
+        self.lyrics_url.setPlaceholderText(
+            "Chords / lyrics link (optional): https://studiomaj7.com/songs/2156/"
+        )
+        self.lyrics_url.returnPressed.connect(self._load_sheet_link)
+        self.load_sheet_button = QPushButton("Load chords / lyrics")
+        self.load_sheet_button.clicked.connect(self._load_sheet_link)
+        self.clear_sheet_button = QPushButton("AI chords only")
+        self.clear_sheet_button.clicked.connect(self._clear_sheet)
+        sheet_row.addWidget(self.lyrics_url, 1)
+        sheet_row.addWidget(self.load_sheet_button)
+        sheet_row.addWidget(self.clear_sheet_button)
+        layout.addLayout(sheet_row)
+        self.sheet_target = QLabel("Chords / lyrics link ထည့်ရန် သီချင်းတစ်ပုဒ်ကို အရင်ဖွင့်ပါ။")
+        self.sheet_target.setTextFormat(Qt.TextFormat.PlainText)
+        layout.addWidget(self.sheet_target)
 
         progress_row = QHBoxLayout()
         self.progress = QProgressBar()
@@ -222,6 +242,9 @@ class MainWindow(QMainWindow):
         self.play_button = QPushButton("Play")
         self.play_button.clicked.connect(self._toggle_play)
         playback_row.addWidget(self.play_button)
+        self.stop_button = QPushButton("Stop")
+        self.stop_button.clicked.connect(self._stop_playback)
+        playback_row.addWidget(self.stop_button)
         self.folder_button = QPushButton("Open exports")
         self.folder_button.clicked.connect(self._open_folder)
         playback_row.addWidget(self.folder_button)
@@ -244,10 +267,10 @@ class MainWindow(QMainWindow):
 
         self.summary = QLabel("Key: —     BPM: —     Chords: —")
         layout.addWidget(self.summary)
-        self.current_chord = QLabel("—")
+        self.current_chord = AnimatedChord()
         self.current_chord.setObjectName("currentChord")
         self.current_chord.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.current_chord.setStyleSheet("font-size: 44px; font-weight: 700; color: #9af1d7;")
+        self.current_chord.setStyleSheet("font-size: 44px;")
         layout.addWidget(self.current_chord)
         self.table = QTableWidget(0, 4)
         self.table.setMinimumHeight(120)
@@ -272,6 +295,14 @@ class MainWindow(QMainWindow):
         if self.runner.busy or self._queue_busy:
             return
         self.player.stop()
+        if self.song_window:
+            self.song_window.close()
+        self._current_result = None
+        self.lyrics_url.clear()
+        self.sheet_target.setText("Chords / lyrics link ထည့်ရန် Prepare song ကို အရင်လုပ်ပါ။")
+        self._mode_indices = {(True, True): 0}
+        self._index_modes = {0: (True, True)}
+        self._pending_seek = None
         self.source = path.resolve()
         self.file_label.setText(self.source.name)
         self.file_label.setToolTip(str(self.source))
@@ -316,8 +347,52 @@ class MainWindow(QMainWindow):
             button.setEnabled(not busy and self.source is not None)
         self.cancel_button.setEnabled(busy)
         self.play_button.setEnabled(self.track.count() > 0)
+        self.stop_button.setEnabled(self.track.count() > 0)
         self.folder_button.setEnabled(self.last_folder is not None)
         self.progress.setRange(0, 0 if busy else 100)
+        self._update_song_controls()
+
+    def _update_song_controls(self, *args) -> None:
+        if not hasattr(self, "vocal_button"):
+            return
+        vocal, rhythm = self.vocal_button.isChecked(), self.rhythm_button.isChecked()
+        self.vocal_button.setText("Vocal: On" if vocal else "Vocal: Off")
+        self.rhythm_button.setText("Rhythm: On" if rhythm else "Rhythm: Off")
+        self.vocal_button.setEnabled((not vocal, rhythm) in self._mode_indices)
+        self.rhythm_button.setEnabled((vocal, not rhythm) in self._mode_indices)
+        if self.song_window:
+            self.song_window.set_mix_state(
+                vocal, rhythm, self.vocal_button.isEnabled(), self.rhythm_button.isEnabled()
+            )
+        if self.source_tabs.currentIndex() == 0:
+            song = self.library_panel.selected()
+            available = bool(song and song["status"] == "ready")
+        else:
+            available = bool(self._current_result and self._current_result.get("analysis"))
+        self.sing_button.setEnabled(available and not self.runner.busy)
+        has_song = bool(self._current_result and self._current_result.get("analysis"))
+        self.lyrics_url.setEnabled(has_song)
+        self.load_sheet_button.setEnabled(has_song and not self.lyrics_runner.busy)
+        self.clear_sheet_button.setEnabled(has_song)
+
+    def _toggle_stems(self, checked=False) -> None:
+        mode = self.vocal_button.isChecked(), self.rhythm_button.isChecked()
+        index = self._mode_indices.get(mode)
+        if index is not None and index != self.track.currentIndex():
+            if self._pending_seek is None:
+                self._pending_seek = (
+                    self.player.position(),
+                    self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState,
+                )
+            self.track.setCurrentIndex(index)
+        elif index is None:
+            active = self._index_modes.get(self.track.currentIndex())
+            if active:
+                for button, checked in zip((self.vocal_button, self.rhythm_button), active):
+                    button.blockSignals(True)
+                    button.setChecked(checked)
+                    button.blockSignals(False)
+        self._update_song_controls()
 
     def _start(self, action: str) -> None:
         if self.source is None or self.runner.busy or self._queue_busy:
@@ -349,16 +424,65 @@ class MainWindow(QMainWindow):
         self.status.setText(message)
 
     def _completed(self, result: dict) -> None:
+        previous = self._current_result
+        preserve = bool(
+            previous and result.get("song_id") and previous.get("song_id") == result.get("song_id")
+        )
+        resume = self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState
+        position = self.player.position()
+        if not result.get("song_id") and self.source:
+            identity = hashlib.sha256(str(self.source.resolve()).encode()).hexdigest()
+            data_root = Path(
+                QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppDataLocation)
+            )
+            result["lyrics_override_path"] = str(data_root / "song-sheets" / f"{identity}.json")
+            override = Path(result["lyrics_override_path"])
+            if override.is_file():
+                try:
+                    saved = json.loads(override.read_text(encoding="utf-8"))
+                    if isinstance(saved, dict) and saved.get("status") in ("linked", "imported"):
+                        result["lyrics"] = saved
+                except (OSError, ValueError):
+                    pass
+        self._current_result = result
+        self.lyrics_url.setText(result.get("lyrics", {}).get("source_url", ""))
+        self.sheet_target.setText(f"Chords / lyrics for: {result.get('title', 'Current song')}")
+        self.sheet_target.setToolTip(result.get("lyrics_override_path", ""))
         self.last_folder = Path(result["folder"])
-        label = LABELS[result["action"]]
-        if "title" in result:
-            label = f"{result['title']} · Instrumental"
-        self.track.addItem(label, result["audio"])
-        self.track.setCurrentIndex(self.track.count() - 1)
+        tracks = result.get("tracks", {})
+        if not tracks:
+            tracks = {"vocal_off_rhythm_on": result["audio"]}
+            if self.source:
+                tracks["vocal_on_rhythm_on"] = str(self.source)
+        self.track.blockSignals(True)
+        self.track.clear()
+        self._mode_indices = {}
+        self._index_modes = {}
+        for name, path in tracks.items():
+            vocal = name.startswith("vocal_on_")
+            rhythm = name.endswith("rhythm_on")
+            index = self.track.count()
+            label = (
+                f"{result.get('title', 'Song')} · Vocal {'On' if vocal else 'Off'} · "
+                f"Rhythm {'On' if rhythm else 'Off'}"
+            )
+            self.track.addItem(label, path)
+            self._mode_indices[vocal, rhythm] = index
+            self._index_modes[index] = vocal, rhythm
+        selected = (
+            (self.vocal_button.isChecked(), self.rhythm_button.isChecked())
+            if preserve
+            else (False, True)
+        )
+        index = self._mode_indices.get(selected, 0)
+        self.track.setCurrentIndex(index)
+        self.track.blockSignals(False)
+        self._pending_seek = (position, resume) if preserve else None
+        self._select_track(index)
         if "analysis" in result:
             analysis = result["analysis"]
             self.chords = analysis["chords"]
-            self.current_chord.setText(self.chords[0]["label"] if self.chords else "—")
+            self.current_chord.set_chord(self.chords[0]["label"] if self.chords else "—")
             tempo = f"{analysis['bpm']:.1f}" if analysis["bpm"] else "Unknown"
             self.summary.setText(
                 f"Estimated key: {analysis['key']}     BPM: {tempo}     "
@@ -376,6 +500,9 @@ class MainWindow(QMainWindow):
                 ):
                     self.table.setItem(row, column, QTableWidgetItem(value))
         self.progress.setValue(100)
+        if self.song_window:
+            self.song_window.set_song(result)
+        self._update_song_controls()
         self._status(f"Done · Exported to {self.last_folder}")
 
     def _failed(self, message: str) -> None:
@@ -386,15 +513,39 @@ class MainWindow(QMainWindow):
         box.exec()
 
     def _job_finished(self) -> None:
+        self._upgrade_id = None
+        self.library_panel.refresh()
         self._set_busy(False)
-        if self._close_pending and not self._queue_busy:
+        if self._close_pending and not self._queue_busy and not self.lyrics_runner.busy:
             self.close()
+
+    def _job_cancelled(self) -> None:
+        controller = self.library_panel.controller
+        if self._upgrade_id and controller:
+            controller.library.update(
+                self._upgrade_id, status="cancelled", error="Cancelled by user."
+            )
+        self._status("Cancelled. You can retry this song.")
 
     def _queue_activity(self, busy: bool) -> None:
         self._queue_busy = busy
         self._set_busy(self.runner.busy)
-        if self._close_pending and not busy and not self.runner.busy:
+        if (
+            self._close_pending
+            and not busy
+            and not self.runner.busy
+            and not self.lyrics_runner.busy
+        ):
             self.close()
+        elif (
+            not busy
+            and not self._window_closing
+            and not self.runner.busy
+            and self.song_window
+            and self._current_result
+            and not self._current_result.get("practice_ready")
+        ):
+            self._upgrade_practice(self._current_result)
 
     def _cancel_active(self) -> None:
         controller = self.library_panel.controller
@@ -404,6 +555,8 @@ class MainWindow(QMainWindow):
             self.runner.cancel()
 
     def _library_song_selected(self, result: dict) -> None:
+        if self.runner.busy:
+            return
         self.player.stop()
         self.chords = []
         self.track.clear()
@@ -412,12 +565,160 @@ class MainWindow(QMainWindow):
         self._completed(result)
         self._set_busy(self.runner.busy)
         self._status(f"Ready to sing · {result['title']}")
+        self._open_song_window(result)
         self.player.play()
+        if not result.get("practice_ready") and not self._queue_busy:
+            self._upgrade_practice(result)
+
+    def _upgrade_practice(self, result: dict) -> None:
+        if self.runner.busy or self._window_closing or not result.get("song_id"):
+            return
+        controller = self.library_panel.controller
+        if controller:
+            self._upgrade_id = result["song_id"]
+            self.runner.start(
+                [
+                    "--library",
+                    str(controller.library.root),
+                    "--song",
+                    result["song_id"],
+                ]
+            )
+            self._set_busy(True)
+            self._status("Preparing Vocal/Rhythm guitar controls and AI chords…")
+
+    def _sing_selected(self) -> None:
+        if self.source_tabs.currentIndex() == 0:
+            self.library_panel._sing()
+        elif self._current_result:
+            self._open_song_window(self._current_result)
+            self.player.play()
+
+    def _open_song_window(self, result: dict) -> None:
+        if self.song_window:
+            self.song_window.close()
+        self.song_window = SongSheetWindow(result, self)
+        self.song_window.seek_requested.connect(self.player.setPosition)
+        self.song_window.playback_requested.connect(self._toggle_play)
+        self.song_window.stop_requested.connect(self._stop_playback)
+        self.song_window.sync_requested.connect(self._sync_sheet_line)
+        self.song_window.vocal_requested.connect(self.vocal_button.setChecked)
+        self.song_window.rhythm_requested.connect(self.rhythm_button.setChecked)
+        self.song_window.lyrics_imported.connect(self._import_lyrics)
+        self.song_window.closed.connect(self._song_window_closed)
+        self.song_window.show()
+        self.song_window.raise_()
+        self.song_window.position_changed(self.player.position())
+        self.song_window.play_button.setText(self.play_button.text())
+        self._update_song_controls()
+
+    def _song_window_closed(self):
+        self.song_window = None
+        if self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
+            self.player.pause()
+
+    def _import_lyrics(self, lyrics: dict, target: dict | None = None):
+        result = target or self._current_result
+        if result:
+            path = Path(
+                result.get(
+                    "lyrics_override_path",
+                    str(Path(result["folder"]) / "user_lyrics.json"),
+                )
+            )
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                temporary = path.with_suffix(".json.part")
+                temporary.write_text(
+                    json.dumps(lyrics, ensure_ascii=False, indent=2), encoding="utf-8"
+                )
+                temporary.replace(path)
+            except OSError as error:
+                self._status(f"Cannot save lyrics: {error}")
+                return
+            result["lyrics"] = lyrics
+            if self._current_result and path == Path(
+                self._current_result.get("lyrics_override_path", "")
+            ):
+                self._current_result["lyrics"] = lyrics
+                self.lyrics_url.setText(lyrics.get("source_url", ""))
+                if self.song_window:
+                    self.song_window.set_song(self._current_result)
+                    self.song_window.position_changed(self.player.position())
+            return True
+        return False
+
+    def _load_sheet_link(self):
+        if not self._current_result or self.lyrics_runner.busy:
+            return
+        from rhythmokie.engine.song_links import song_url
+
+        try:
+            url = song_url(self.lyrics_url.text())
+        except ValueError as error:
+            self._status(str(error))
+            return
+        self._lyrics_target = dict(self._current_result)
+        self.lyrics_runner.start(["--lyrics-url", url])
+        self._update_song_controls()
+        self._status("Loading chords and lyrics for the current song…")
+
+    def _lyrics_loaded(self, result):
+        if self._lyrics_target and not self._window_closing:
+            if self._import_lyrics(result["lyrics"], self._lyrics_target):
+                self._status("Chords and lyrics saved on this computer. Sheet timing is estimated.")
+
+    def _lyrics_finished(self):
+        self._lyrics_target = None
+        self._update_song_controls()
+        if self._close_pending and not self.runner.busy and not self._queue_busy:
+            self.close()
+
+    def _clear_sheet(self):
+        if self.lyrics_runner.busy:
+            self._lyrics_target = None
+            self.lyrics_runner.cancel()
+        if self._import_lyrics(empty_lyrics()):
+            self._status("Showing AI chords only. The supplied sheet has been removed.")
+
+    def _sync_sheet_line(self, line: int):
+        if not self._current_result:
+            return
+        lyrics = dict(self._current_result.get("lyrics", {}))
+        if lyrics.get("status") not in ("linked", "imported") or line < 0:
+            return
+        points = [point for point in lyrics.get("sync_points", []) if point["line"] != line]
+        points.append({"line": line, "time": self.player.position() / 1000})
+        lyrics["sync_points"] = points
+        try:
+            sheet_timeline(self._current_result["analysis"], lyrics)
+        except ValueError as error:
+            self._status(str(error))
+            return
+        if self._import_lyrics(lyrics):
+            self._status("Line timing saved on this computer.")
 
     def _select_track(self, index: int) -> None:
-        self.player.stop()
         path = self.track.itemData(index)
         self.player.setSource(QUrl.fromLocalFile(path) if path else QUrl())
+        if index in self._index_modes:
+            vocal, rhythm = self._index_modes[index]
+            for button, checked in ((self.vocal_button, vocal), (self.rhythm_button, rhythm)):
+                button.blockSignals(True)
+                button.setChecked(checked)
+                button.blockSignals(False)
+            self._update_song_controls()
+
+    def _media_status_changed(self, status):
+        if self._pending_seek and status in (
+            QMediaPlayer.MediaStatus.LoadedMedia,
+            QMediaPlayer.MediaStatus.BufferedMedia,
+        ):
+            position, resume = self._pending_seek
+            self._pending_seek = None
+            self.player.setPosition(position)
+            if resume:
+                self.player.play()
 
     def _toggle_play(self) -> None:
         if self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
@@ -425,16 +726,27 @@ class MainWindow(QMainWindow):
         else:
             self.player.play()
 
+    def _stop_playback(self):
+        self._pending_seek = None
+        self.player.stop()
+        self.player.setPosition(0)
+        self._position_changed(0)
+        self._playback_changed(QMediaPlayer.PlaybackState.StoppedState)
+
     def _playback_changed(self, state: QMediaPlayer.PlaybackState) -> None:
         self.play_button.setText(
             "Pause" if state == QMediaPlayer.PlaybackState.PlayingState else "Play"
         )
+        if self.song_window:
+            self.song_window.play_button.setText(self.play_button.text())
 
     def _duration_changed(self, milliseconds: int) -> None:
         self.seek.setRange(0, milliseconds)
         self._position_changed(self.player.position())
 
     def _position_changed(self, milliseconds: int) -> None:
+        if self.song_window:
+            self.song_window.position_changed(milliseconds)
         if not self.seek.isSliderDown():
             self.seek.setValue(milliseconds)
         self.time.setText(
@@ -445,7 +757,7 @@ class MainWindow(QMainWindow):
             if row >= 0 and self.table.currentRow() != row:
                 self.table.selectRow(row)
             if row >= 0:
-                self.current_chord.setText(self.chords[row]["label"])
+                self.current_chord.set_chord(self.chords[row]["label"])
 
     def _seek_chord(self, row: int, column: int) -> None:
         if 0 <= row < len(self.chords):
@@ -459,16 +771,20 @@ class MainWindow(QMainWindow):
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.last_folder)))
 
     def closeEvent(self, event) -> None:
+        self._window_closing = True
         controller = self.library_panel.controller
-        if self.runner.busy or (controller and controller.busy):
+        if self.runner.busy or self.lyrics_runner.busy or (controller and controller.busy):
             self._close_pending = True
             if controller:
                 controller.close()
             self.runner.cancel()
+            self.lyrics_runner.cancel()
             event.ignore()
         else:
             self._close_pending = False
             if controller:
                 controller.close()
             self.player.stop()
+            if self.song_window:
+                self.song_window.close()
             event.accept()

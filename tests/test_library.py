@@ -96,3 +96,26 @@ def test_malformed_chords_are_rejected(tmp_path, save_ready):
     Path(result["metadata"]).write_text(json.dumps(data))
     with pytest.raises(ValueError, match="chord data"):
         library.ready_result("aaaaaaaaaaa")
+
+
+def test_old_demo_is_hidden_and_clearing_sheet_survives_restart(tmp_path, save_ready):
+    from rhythmokie.engine.lyrics import empty_lyrics
+
+    library = Library(tmp_path)
+    library.enqueue(URL)
+    result = save_ready(library, "aaaaaaaaaaa")
+    cached = Path(result["lyrics_path"])
+    cached.write_text(json.dumps({"status": "demo", "text": "old fake line", "segments": []}))
+    assert library.ready_result("aaaaaaaaaaa")["lyrics"] == empty_lyrics()
+    override = Path(result["lyrics_override_path"])
+    linked = {
+        "status": "linked",
+        "source_url": "https://studiomaj7.com/songs/2156/",
+        "text": "Saved lyric",
+        "segments": [],
+        "lines": [{"text": "Saved lyric", "chords": [{"offset": 0, "label": "C"}]}],
+    }
+    override.write_text(json.dumps(linked))
+    assert Library(tmp_path).ready_result("aaaaaaaaaaa")["lyrics"] == linked
+    override.write_text(json.dumps(empty_lyrics()))
+    assert Library(tmp_path).ready_result("aaaaaaaaaaa")["lyrics"] == empty_lyrics()

@@ -18,7 +18,7 @@ with tempfile.TemporaryDirectory(prefix="rhythmokie-smoke-") as temporary:
     audio = 0.1 * np.sin(2 * np.pi * 220 * time) + 0.05 * np.sin(2 * np.pi * 330 * time)
     source = root / "input.wav"
     sf.write(source, np.column_stack((audio, audio)), sr)
-    for action in ("no_vocals", "rhythm", "no_rhythm", "analyze"):
+    for action in ("no_vocals", "analyze", "practice"):
         result = run(source, root / "output", root / "cache", action, device="cpu", report=print)
         info = sf.info(result["audio"])
         assert info.frames == len(time), info

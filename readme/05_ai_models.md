@@ -1,0 +1,1 @@
+အသုံးပြုခဲ့ ai models အတိအကျနဲ့ အသုံးပြုတဲ့ cases, python module version တွေကိုအတိအကျစာရင်းပြုစုပါ။ 

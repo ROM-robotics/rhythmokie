@@ -214,6 +214,17 @@ tempCodeRunnerFile.py
 # PyPI configuration file
 .pypirc
 
+# Generated local audio/model data
+/cache/
+/output/
+/.model-cache/
+/.rom_docker/dl/
+**/user_lyrics.json
+**/lyrics.json
+**/chords.json
+**/library.sqlite3*
+**/source-practice-*/
+
 # Marimo
 marimo/_static/
 marimo/_lsp/
@@ -221,3 +232,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+**/.venv/
+!**/.venv/.gitkeep

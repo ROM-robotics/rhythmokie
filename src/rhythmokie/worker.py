@@ -10,12 +10,11 @@ from pathlib import Path
 
 
 def main() -> int:
-    if sys.platform == "linux":
-        os.setsid()
     parser = argparse.ArgumentParser()
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--source", type=Path)
     source.add_argument("--library", type=Path)
+    source.add_argument("--lyrics-url")
     parser.add_argument("--song")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--cache", type=Path)
@@ -27,6 +26,10 @@ def main() -> int:
         parser.error("--library requires --song")
     if args.source and not (args.output and args.cache and args.action):
         parser.error("--source requires --output, --cache and --action")
+    if sys.platform == "linux" and os.getpgrp() != os.getpid():
+        # A launcher may already have assigned this worker its own process group.
+        # setsid() rejects group leaders; their existing group is safe to cancel.
+        os.setsid()
     protocol = sys.stdout
 
     def emit(event: str, **payload) -> None:
@@ -40,7 +43,11 @@ def main() -> int:
             def report(message):
                 emit("progress", message=message)
 
-            if args.library:
+            if args.lyrics_url:
+                from rhythmokie.engine.song_links import fetch_song_sheet
+
+                result = {"lyrics": fetch_song_sheet(args.lyrics_url)}
+            elif args.library:
                 from rhythmokie.engine.prepare import prepare_song
 
                 result = prepare_song(args.library, args.song, report)

@@ -22,12 +22,15 @@ def main() -> int:
     from PySide6.QtGui import QFontDatabase
     from PySide6.QtWidgets import QApplication
 
+    from rhythmokie import __file__ as package_file
     from rhythmokie.ui.main_window import MainWindow
+    from rhythmokie.ui.theme import apply_theme
 
     app = QApplication(sys.argv)
     app.setOrganizationName("Rhythmokie")
     app.setApplicationName("Rhythmokie")
-    fonts = Path(__file__).parent / "resources" / "fonts"
+    apply_theme(app)
+    fonts = Path(package_file).parent / "resources" / "fonts"
     for font in fonts.glob("*.ttf"):
         QFontDatabase.addApplicationFont(str(font))
     window = MainWindow()

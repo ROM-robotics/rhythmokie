@@ -1,15 +1,18 @@
 import json
 import os
 import shutil
-
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-os.environ.setdefault("NUMBA_CACHE_DIR", "/tmp/rhythmokie-numba")
-os.environ.setdefault("XDG_CACHE_HOME", "/tmp/rhythmokie-test-cache")
-os.environ.setdefault("XDG_CONFIG_HOME", "/tmp/rhythmokie-test-config")
+import tempfile
+from pathlib import Path
 
 import numpy as np
 import pytest
 import soundfile as sf
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+_temporary = Path(tempfile.gettempdir())
+os.environ.setdefault("NUMBA_CACHE_DIR", str(_temporary / "rhythmokie-numba"))
+os.environ.setdefault("XDG_CACHE_HOME", str(_temporary / "rhythmokie-test-cache"))
+os.environ.setdefault("XDG_CONFIG_HOME", str(_temporary / "rhythmokie-test-config"))
 
 
 @pytest.fixture
@@ -43,6 +46,14 @@ def fake_separator(monkeypatch):
 
 
 @pytest.fixture
+def fake_practice_models(monkeypatch):
+    def guitar(audio, device, report):
+        return audio * 0.1
+
+    monkeypatch.setattr("rhythmokie.engine.practice.rhythm_guitar", guitar)
+
+
+@pytest.fixture
 def save_ready(song):
     def save(library, song_id, title="Test song"):
         directory = library.root / "songs" / song_id
@@ -60,6 +71,36 @@ def save_ready(song):
                         {"start": 0, "end": 0.5, "label": "C", "confidence": 0.9},
                         {"start": 0.5, "end": 1, "label": "Am", "confidence": 0.8},
                     ],
+                }
+            )
+        )
+        from rhythmokie.engine.practice import MODES, PRACTICE_VERSION
+
+        tracks = {}
+        for name in MODES:
+            target = directory / f"{name}.wav"
+            shutil.copy2(song, target)
+            tracks[name] = target.name
+        (directory / "lyrics.json").write_text(
+            json.dumps(
+                {
+                    "status": "imported",
+                    "source": "test fixture",
+                    "language": "en",
+                    "segments": [
+                        {"start": 0, "end": 0.5, "text": "First lyric line"},
+                        {"start": 0.5, "end": 1, "text": "Last lyric line"},
+                    ],
+                    "text": "First lyric line\nLast lyric line",
+                }
+            )
+        )
+        (directory / "practice.json").write_text(
+            json.dumps(
+                {
+                    "version": PRACTICE_VERSION,
+                    "tracks": tracks,
+                    "lyrics": "lyrics.json",
                 }
             )
         )

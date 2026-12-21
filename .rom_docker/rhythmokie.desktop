@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Rhythmokie
+Comment=Vocal remover and chord practice library
+Exec=rhythmokie
+Icon=rhythmokie
+Categories=AudioVideo;Audio;Music;
+Terminal=false

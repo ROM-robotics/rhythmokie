@@ -1,0 +1,10 @@
+{
+  "demucs": ["htdemucs", "htdemucs_ft", "htdemucs_6s"],
+  "guitar_role": "rhythmokie.engine.guitar._role_model",
+  "whisper": {
+    "repository": "Systran/faster-whisper-small",
+    "revision": "536b0662742c02347bc0e980a01041f333bce120",
+    "directory": "whisper-small",
+    "files": ["config.json", "model.bin", "tokenizer.json", "vocabulary.txt"]
+  }
+}

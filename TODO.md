@@ -1,0 +1,1 @@
+Android Client App တစ်ခုလည်းဖန်တီးထားမယ်။ play နှိပ်တဲ့အခါ ၊ android client app တွေမှာ  lyrics, chords တွေပါတဲ့ animated window ပြပေးရမယ်။ android app တွေသည် server app ရဲ့ ip port, ကို bind ပြီး playing windows ကို lyrics, chords, AI Chords တွေကိုပြနိုင်ရမယ်။

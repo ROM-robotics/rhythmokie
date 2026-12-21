@@ -29,6 +29,7 @@ STATUS_LABELS = {
     "downloading": "Downloading…",
     "separating": "Removing vocal…",
     "analyzing": "Finding chords…",
+    "transcribing": "Preparing…",
     "ready": "Ready",
     "failed": "Failed",
     "cancelled": "Cancelled",
@@ -39,6 +40,7 @@ class LibraryPanel(QWidget):
     song_selected = Signal(dict)
     progress = Signal(str)
     activity_changed = Signal(bool)
+    selection_updated = Signal()
 
     def __init__(self, root: Path, options: Callable[[], tuple[str, str]], parent=None):
         super().__init__(parent)
@@ -115,7 +117,7 @@ class LibraryPanel(QWidget):
         self.sing_button = QPushButton("ရွေးဆိုမယ် / Sing selected")
         self.sing_button.setObjectName("primary")
         self.sing_button.clicked.connect(self._sing)
-        song_actions.addWidget(self.sing_button)
+        # The main window places this control alongside Vocal and Rhythm toggles.
         self.retry_button = QPushButton("Retry selected")
         self.retry_button.clicked.connect(self._retry)
         song_actions.addWidget(self.retry_button)
@@ -125,6 +127,17 @@ class LibraryPanel(QWidget):
         saved.addLayout(song_actions)
         content.addLayout(saved, 3)
         layout.addLayout(content)
+        for button in (
+            self.browse,
+            self.open_folder,
+            self.add_button,
+            self.start_button,
+            self.pause_button,
+            self.cancel_current,
+            self.retry_button,
+            self.skip_button,
+        ):
+            button.setMinimumHeight(38)
 
     def open_library(self, root: Path) -> bool:
         if self.controller and self.controller.busy:
@@ -207,6 +220,7 @@ class LibraryPanel(QWidget):
         self.sing_button.setEnabled(bool(song and song["status"] == "ready"))
         self.retry_button.setEnabled(bool(song and song["status"] in ("failed", "cancelled")))
         self.skip_button.setEnabled(bool(song and song["status"] == "queued"))
+        self.selection_updated.emit()
 
     def _add(self):
         if self.controller is None:

@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QProcess, QTimer
+from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtWidgets import QApplication
 
 from rhythmokie.engine.pipeline import run
@@ -61,7 +62,7 @@ def test_window_file_result_and_chord_state(app, song, tmp_path):
 
 def test_qt_worker_success(app, song, tmp_path, fake_separator):
     cache, output = tmp_path / "cache", tmp_path / "out"
-    run(song, output, cache, "rhythm")
+    run(song, output, cache, "no_vocals")
     runner = JobRunner()
     results, errors = [], []
     runner.succeeded.connect(results.append)
@@ -129,10 +130,14 @@ def test_ready_library_song_loads_chords_and_survives_restart(
     assert window.table.rowCount() == 2 and window.current_chord.text() == "C"
     window._position_changed(750)
     assert window.current_chord.text() == "Am"
+    assert window.song_window.current.text() == "Am"
     window._queue_activity(True)
     window.library_panel.table.selectRow(1)
     window.library_panel.sing_button.click()
-    assert "Second song" in window.track.currentText() and window.track.count() == 1
+    assert "Second song" in window.track.currentText() and window.track.count() == 4
+    assert window.song_window is not None and window.song_window.isVisible()
+    assert "imported timestamps" in window.song_window.info.text()
+    assert "Last lyric line" in window.song_window.document.toPlainText()
     assert window._queue_busy and window.progress.maximum() == 0
     window._queue_activity(False)
     window.close()
@@ -141,3 +146,180 @@ def test_ready_library_song_loads_chords_and_survives_restart(
     assert len(reopened.library_panel.rows) == 2
     assert all(song["status"] == "ready" for song in reopened.library_panel.rows)
     reopened.close()
+
+
+def test_vocal_and_rhythm_toggles_preserve_playback_position(app, tmp_path, save_ready):
+    window = MainWindow(library_root=tmp_path / "library")
+    library = window.library_panel.controller.library
+    library.enqueue("https://youtu.be/aaaaaaaaaaa")
+    result = save_ready(library, "aaaaaaaaaaa")
+    window._completed(result)
+    until(app, lambda: window.player.duration() > 0)
+    window.player.setPosition(450)
+    window.vocal_button.click()
+    until(app, lambda: window._pending_seek is None)
+    assert window.player.source().toLocalFile() == result["tracks"]["vocal_on_rhythm_on"]
+    assert abs(window.player.position() - 450) < 20
+    window.rhythm_button.click()
+    until(app, lambda: window._pending_seek is None)
+    assert window.player.source().toLocalFile() == result["tracks"]["vocal_on_rhythm_off"]
+    assert abs(window.player.position() - 450) < 20
+    window.vocal_button.click()
+    until(app, lambda: window._pending_seek is None)
+    assert window.player.source().toLocalFile() == result["tracks"]["vocal_off_rhythm_off"]
+    window.close()
+
+
+def test_imported_full_lyrics_are_saved_and_rendered_as_text(
+    app, tmp_path, save_ready, monkeypatch
+):
+    window = MainWindow(library_root=tmp_path / "library")
+    library = window.library_panel.controller.library
+    library.enqueue("https://youtu.be/aaaaaaaaaaa")
+    result = save_ready(library, "aaaaaaaaaaa")
+    monkeypatch.setattr(window.player, "play", lambda: None)
+    window._library_song_selected(result)
+    lyrics = {"status": "imported", "segments": [], "text": "<b>Literal lyrics</b>\nFinal line"}
+    window._import_lyrics(lyrics)
+    assert "<b>Literal lyrics</b>" in window.song_window.document.toPlainText()
+    assert "Final line" in window.song_window.document.toPlainText()
+    assert library.ready_result("aaaaaaaaaaa")["lyrics"] == lyrics
+    window.close()
+
+
+def test_old_song_waits_for_queue_then_upgrades_automatically(
+    app, tmp_path, save_ready, monkeypatch
+):
+    window = MainWindow(library_root=tmp_path / "library")
+    library = window.library_panel.controller.library
+    library.enqueue("https://youtu.be/aaaaaaaaaaa")
+    result = save_ready(library, "aaaaaaaaaaa")
+    result["practice_ready"] = False
+    upgrades = []
+    monkeypatch.setattr(window.player, "play", lambda: None)
+    monkeypatch.setattr(window, "_upgrade_practice", upgrades.append)
+    window._queue_activity(True)
+    window._library_song_selected(result)
+    assert window.song_window.isVisible() and not upgrades
+    window._queue_activity(False)
+    assert upgrades == [result]
+    window.close()
+
+
+def linked_sheet():
+    return {
+        "status": "linked",
+        "source_url": "https://studiomaj7.com/songs/2156/",
+        "segments": [],
+        "text": "First line\nLast line",
+        "lines": [
+            {"text": "First line", "chords": [{"offset": 0, "label": "Cmaj7"}]},
+            {"text": "Last line", "chords": [{"offset": 0, "label": "Am"}]},
+        ],
+    }
+
+
+def test_link_sheet_animates_source_and_ai_chords_and_stop_resets(
+    app, tmp_path, save_ready, monkeypatch
+):
+    window = MainWindow(library_root=tmp_path / "library")
+    library = window.library_panel.controller.library
+    library.enqueue("https://youtu.be/aaaaaaaaaaa")
+    result = save_ready(library, "aaaaaaaaaaa")
+    monkeypatch.setattr(window.player, "play", lambda: None)
+    window._library_song_selected(result)
+    window._import_lyrics(linked_sheet())
+    sheet = window.song_window
+    sheet.position_changed(0)
+    assert sheet.current.text() == "C" and sheet.source_current.text() == "Cmaj7"
+    sheet.position_changed(750)
+    assert sheet.current.text() == sheet.source_current.text() == "Am"
+    assert "Last line" in sheet.document.toPlainText()
+    assert sheet.document.extraSelections() and sheet.ai_document.extraSelections()
+    assert sheet.current.animation.duration() > 0 and sheet.source_current.animation.duration() > 0
+    until(app, lambda: window.player.duration() > 0)
+    window.player.setPosition(300)
+    sheet.line_select.setCurrentIndex(1)
+    sheet.sync_button.click()
+    assert library.ready_result("aaaaaaaaaaa")["lyrics"]["sync_points"] == [
+        {"line": 1, "time": 0.3}
+    ]
+    window.player.setPosition(600)
+    window._pending_seek = (600, True)
+    sheet.stop_button.click()
+    assert window._pending_seek is None and window.player.position() == 0
+    assert window.player.playbackState() == QMediaPlayer.PlaybackState.StoppedState
+    assert window.play_button.text() == sheet.play_button.text() == "Play"
+    window.clear_sheet_button.click()
+    assert not library.ready_result("aaaaaaaaaaa")["lyrics"]["text"]
+    assert sheet.document.isHidden() and sheet.sheet_current_panel.isHidden()
+    assert "AI chords" in sheet.ai_document.toPlainText()
+    window.close()
+
+
+def test_sheet_fetch_is_bound_to_original_song_when_selection_changes(
+    app, tmp_path, save_ready, monkeypatch
+):
+    window = MainWindow(library_root=tmp_path / "library")
+    library = window.library_panel.controller.library
+    library.enqueue("https://youtu.be/aaaaaaaaaaa\nhttps://youtu.be/bbbbbbbbbbb")
+    first = save_ready(library, "aaaaaaaaaaa", "First")
+    second = save_ready(library, "bbbbbbbbbbb", "Second")
+    window._completed(first)
+    starts = []
+    monkeypatch.setattr(window.lyrics_runner, "start", starts.append)
+    window.lyrics_url.setText("https://studiomaj7.com/songs/2156/")
+    window.load_sheet_button.click()
+    assert starts == [["--lyrics-url", "https://studiomaj7.com/songs/2156/"]]
+    window._completed(second)
+    window._lyrics_loaded({"lyrics": linked_sheet()})
+    assert library.ready_result("aaaaaaaaaaa")["lyrics"]["status"] == "linked"
+    assert window._current_result["song_id"] == "bbbbbbbbbbb"
+    assert window._current_result["lyrics"]["status"] == "imported"
+    window._lyrics_finished()
+    window.close()
+
+
+def test_search_button_opens_song_directory(app, tmp_path, monkeypatch):
+    from rhythmokie.ui import main_window
+
+    opened = []
+    monkeypatch.setattr(
+        main_window.QDesktopServices, "openUrl", lambda url: opened.append(url.toString())
+    )
+    window = MainWindow(library_root=tmp_path / "library")
+    assert window.lyrics_search_button.text() == "သီချင်းစာသားရှာရန်"
+    window.lyrics_search_button.click()
+    assert opened == ["https://studiomaj7.com/songs"]
+    window.close()
+
+
+def test_local_sheet_is_saved_in_user_app_data_and_reloaded(
+    app, tmp_path, song, save_ready, monkeypatch
+):
+    from rhythmokie.ui import main_window
+
+    locations = main_window.QStandardPaths
+    original_location = locations.writableLocation
+    monkeypatch.setattr(
+        locations,
+        "writableLocation",
+        lambda location: (
+            str(tmp_path / "user-data")
+            if location == locations.StandardLocation.AppDataLocation
+            else original_location(location)
+        ),
+    )
+    window = MainWindow(library_root=tmp_path / "library")
+    library = window.library_panel.controller.library
+    library.enqueue("https://youtu.be/aaaaaaaaaaa")
+    result = save_ready(library, "aaaaaaaaaaa")
+    result.pop("song_id")
+    window.load_source(song)
+    window._completed(dict(result))
+    window._import_lyrics(linked_sheet())
+    saved = Path(window._current_result["lyrics_override_path"])
+    assert saved.is_relative_to(tmp_path / "user-data") and saved.is_file()
+    window._completed(dict(result))
+    assert window._current_result["lyrics"]["source_url"] == linked_sheet()["source_url"]
+    window.close()

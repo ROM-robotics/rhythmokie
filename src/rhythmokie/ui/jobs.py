@@ -2,6 +2,7 @@ import json
 import os
 import signal
 import sys
+from pathlib import Path
 
 from PySide6.QtCore import QObject, QProcess, Signal
 
@@ -34,6 +35,11 @@ class JobRunner(QObject):
         self._result = None
         self._error = None
         self._cancelled = False
+        self._tree_killer = QProcess(self)
+        self._tree_killer.finished.connect(self._tree_kill_finished)
+        self._tree_killer.errorOccurred.connect(self._tree_kill_error)
+        self._tree_killer.setStandardOutputFile(QProcess.nullDevice())
+        self._tree_killer.setStandardErrorFile(QProcess.nullDevice())
 
     @property
     def busy(self) -> bool:
@@ -62,7 +68,19 @@ class JobRunner(QObject):
                 os.killpg(pid, signal.SIGKILL)
             except ProcessLookupError:
                 self.process.kill()
+        elif sys.platform == "win32" and pid:
+            # Stop FFmpeg/yt-dlp descendants as well as the isolated worker.
+            taskkill = Path(os.environ.get("SystemRoot", "C:/Windows")) / "System32/taskkill.exe"
+            self._tree_killer.start(str(taskkill), ["/PID", str(pid), "/T", "/F"])
         else:
+            self.process.kill()
+
+    def _tree_kill_finished(self, code, status):
+        if self.busy and self._cancelled and code != 0:
+            self.process.kill()
+
+    def _tree_kill_error(self, error):
+        if error == QProcess.ProcessError.FailedToStart and self.busy and self._cancelled:
             self.process.kill()
 
     def _read_stdout(self) -> None:

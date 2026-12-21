@@ -42,7 +42,13 @@ def test_audio_download_options_and_result(tmp_path, monkeypatch):
     assert captured["match_filter"]({"duration": 60}) is None
 
 
-def test_prepare_saves_ready_song_and_does_not_repeat(song, tmp_path, monkeypatch, fake_separator):
+def test_prepare_saves_ready_song_and_does_not_repeat(
+    song,
+    tmp_path,
+    monkeypatch,
+    fake_separator,
+    fake_practice_models,
+):
     library = Library(tmp_path / "library")
     library.enqueue(URL, device="cpu")
     downloads = []
@@ -76,7 +82,13 @@ def test_download_failure_keeps_item_for_retry(tmp_path, monkeypatch):
     assert record["status"] == "failed" and "Network unavailable" in record["error"]
 
 
-def test_retry_reuses_downloaded_audio(song, tmp_path, monkeypatch, fake_separator):
+def test_retry_reuses_downloaded_audio(
+    song,
+    tmp_path,
+    monkeypatch,
+    fake_separator,
+    fake_practice_models,
+):
     library = Library(tmp_path)
     library.enqueue(URL)
     target = library.root / "songs" / "aaaaaaaaaaa" / "source.wav"

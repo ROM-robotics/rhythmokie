@@ -1,8 +1,14 @@
 # Rhythmokie
 
-သီချင်းထဲက vocal ဖျောက်ခြင်း၊ rhythm ခွဲထုတ်ခြင်းနဲ့ chord လေ့ကျင့်ခြင်းအတွက်
+သီချင်းထဲက vocal / rhythm guitar ဖျောက်ထည့်ခြင်းနဲ့ chord + lyrics ကြည့်ဆိုခြင်းအတွက်
 Python / PySide6 desktop app ဖြစ်ပါတယ်။ Demucs pretrained model ကို သုံးထားပါတယ်။
 Model အသစ် train လုပ်ဖို့ မလိုပါ။ Audio ကို server ပေါ် upload မလုပ်ပါ။
+
+Container image ကို [`docker build` guide](readme/01_how_to_build_docker_image.md) အတိုင်း
+တည်ဆောက်ပါ။ Python modules၊ build tools နဲ့ AI model weights တွေကို image ထဲမှာ ကြိုထည့်ပါတယ်။
+ပြီးရင် [`docker run` နဲ့ AppImage build နည်း](readme/02_how_to_build_appimage.md) ကို သုံးပါ။
+Windows အတွက် [GitHub Actions build guide](readme/06_windows_build.md) ရှိပါတယ်။
+Lyrics/chords user data ကို image ထဲမထည့်ဘဲ user စက်မှာပဲ သိမ်းပါတယ်။
 
 ## Ubuntu setup (Python 3.10–3.12)
 
@@ -40,11 +46,12 @@ NVIDIA CUDA ကို ရွေးနိုင်ပါတယ်။ CUDA မရ�
 
 1. App ဖွင့်ပြီး **YouTube queue & library** tab မှာ YouTube video link တွေကို
    **တစ်ကြောင်းတစ်ခု** paste လုပ်ပါ။ **Add to queue** ကိုနှိပ်ပါ။
-2. **Start / Resume** ကိုနှိပ်ပါ။ သီချင်းတွေကို တစ်ပုဒ်ချင်း audio download → vocal ဖျောက် →
-   chord/key/BPM ခန့်မှန်း → **Ready** အဖြစ် သိမ်းပါတယ်။ Video ကို download/display မလုပ်ပါ။
+2. **Start / Resume** ကိုနှိပ်ပါ။ သီချင်းတွေကို တစ်ပုဒ်ချင်း audio download → vocal ခွဲ →
+   rhythm guitar ခွဲ → chord/key/BPM ခန့်မှန်း → **Ready** အဖြစ် သိမ်းပါတယ်။
+   Video ကို download/display မလုပ်ပါ။
 3. Ready ဖြစ်တဲ့ သီချင်းကို ရွေးပြီး **ရွေးဆိုမယ် / Sing selected** နှိပ်ပါ
-   (သို့မဟုတ် row ကို double-click လုပ်ပါ)။ Instrumental အသံဖွင့်ပြီး လက်ရှိ chord ကို
-   စာလုံးကြီးနဲ့ ပြပါတယ်။ Timestamp ပါတဲ့ chord table နဲ့ seek လည်း သုံးနိုင်ပါတယ်။
+   (သို့မဟုတ် row ကို double-click လုပ်ပါ)။ သီချင်းတစ်ပုဒ်လုံးရဲ့ **chord + lyrics** ကို
+   window အသစ်မှာ ပြပြီး instrumental အသံဖွင့်ပါတယ်။ လက်ရှိ chord နဲ့ lyric line ကို highlight လုပ်ပါတယ်။
 4. Queue က နောက်သီချင်းကို ပြင်ဆင်နေချိန်မှာ ready ဖြစ်ပြီးသားပုဒ်ကို ရွေးဆိုနိုင်ပါတယ်။
 
 Default library က **`~/Music/Rhythmokie/library`** ပါ။ **Choose folder** နဲ့ ပြောင်းနိုင်ပြီး
@@ -71,29 +78,57 @@ Ready ဖြစ်ပြီးသားပုဒ်တွေကို offline �
 Library တစ်ခုကို app window တစ်ခုကပဲ queue run လုပ်နိုင်ပါတယ်။ Local audio processing နဲ့
 YouTube processing ကိုလည်း တစ်ပြိုင်နက်မလုပ်အောင် ထိန်းထားပါတယ်။
 
+## Song controls သုံးခု
+
+- **Vocal: On / Off** — မူလအဆိုတော်အသံ ထည့်/ဖျောက်ပါ။
+- **Rhythm: On / Off** — rhythm guitar တီးခတ်မှု ထည့်/ဖျောက်ပါ။ Lead guitar parts တွေကို
+  မဖျောက်ဘဲ rhythm-guitar estimate ကိုပဲ မူလသီချင်းထဲက နုတ်ပါတယ်။
+- **Sing selected** — သီချင်းတစ်ပုဒ်လုံးရဲ့ chord နဲ့ lyrics ကို window အသစ်မှာ ကြည့်ဆိုပါ။
+
+Toggle ပြောင်းချိန် သီချင်းကို အစက ပြန်မဖွင့်ဘဲ လက်ရှိအချိန်ကနေ ဆက်ပါတယ်။
+Window အသစ်ထဲမှာလည်း Vocal/Rhythm controls နဲ့ Play/Pause၊ **Stop** ပါပါတယ်။ Stop က
+playback ကိုရပ်ပြီး အချိန်ကို အစပြန်ထားပါတယ်။ Space နဲ့ Play/Pause
+လုပ်နိုင်ပြီး အချိန်ကိုနှိပ်ကာ seek လုပ်နိုင်ပါတယ်။
+
+Rhythm guitar ကို `htdemucs_6s` နဲ့ guitar အရင်ခွဲပြီး **Dry Paint Dealer Undr Lead/Rhythm
+HTDemucs** နဲ့ ထပ်ခွဲပါတယ်။ Model က သီချင်းထဲကနေ အလိုအလျောက် ခွဲတာပါ။
+Lead 1/2 အပါအဝင် lead parts တွေ ရောပါနိုင်သေးလို့ သီချင်းတစ်ပုဒ်ချင်းရဲ့ ရလဒ်ကို နားထောင်စစ်ပါ။
+Model checkpoint source: [community model archive](https://huggingface.co/noblebarkrr/mvsepless_resources/tree/main/htdemucs)။
+
+Main window ရဲ့ **သီချင်းစာသားရှာရန်** က [StudioMaj7 songs](https://studiomaj7.com/songs)
+ကို browser မှာ ဖွင့်ပေးပါတယ်။ သီချင်းကို Sing selected နဲ့ဖွင့်ပြီး optional link field ထဲမှာ
+`https://studiomaj7.com/songs/2156/` လို song URL ထည့်ကာ **Load chords / lyrics** နှိပ်ပါ။
+Link ကို အောက်က **Chords / lyrics for** မှာပြထားတဲ့ လက်ရှိသီချင်းနဲ့ ဆက်စပ်သိမ်းပါတယ်။
+
+Link မထည့်ထားရင် **lyrics မပါဘဲ AI chords ပဲပြပါတယ်**။ Link ထည့်ထားရင် မူရင်း lyrics/chords
+နဲ့ AI ခန့်မှန်း chord timeline နှစ်မျိုးကို ခွဲပြပြီး လက်ရှိ chord တွေကို animate/highlight လုပ်ပါတယ်။
+စာမျက်နှာမှာ timestamps မပါလို့ sheet chord အချိန်ကို AI chord အစဉ်နဲ့ ခန့်မှန်းချိန်ညှိပါတယ်။
+မကိုက်ရင် စာကြောင်းရွေးပြီး **ဒီစာကြောင်းကို လက်ရှိအချိန်နဲ့ sync လုပ်ရန်** ကို နှိပ်နိုင်ပါတယ်။
+ဒီ animation က စာလုံးအလိုက် vocal alignment အတိအကျ မဟုတ်ပါ။
+
+ကိုယ့် TXT/LRC ကို **Lyrics → Load lyrics** နဲ့ ထည့်နိုင်ပါတယ်။ LRC ကို သူ့ timestamps အတိုင်း
+ပြပြီး TXT ကို estimated timing နဲ့ ပြပါတယ်။ Imported sheet နဲ့ sync points ကို user စက်မှာပဲ
+သိမ်းလို့ နောက်တစ်ခါ offline ပြန်ဖွင့်နိုင်ပါတယ်။ **AI chords only** က ဆက်စပ်ထားတဲ့ sheet ကို
+ဖယ်ပြီး AI chord သီးသန့် ပြန်ပြပါတယ်။ အသေးစိတ်က [အသုံးပြုနည်း](readme/07_how_to_use.md) မှာပါ။
+အဟောင်း library မှာ practice files မရှိသေးရင် Sing selected ကနေ background မှာ ပြန်ပြင်ဆင်ပါတယ်။
+
 ## Local audio အသုံးပြုနည်း
 
 1. **Local audio tools** tab ရဲ့ **Open song** နဲ့ MP3, WAV, FLAC, M4A စတဲ့ audio file ရွေးပါ။
 2. **Export folder** ရွေးပါ။ Default က `~/Music/Rhythmokie` ပါ။
-3. လိုချင်တဲ့ action ကို နှိပ်ပါ။
-   - **Remove vocal** → drums + bass + other ပါတဲ့ instrumental WAV။
-   - **Extract rhythm** → drums + bass WAV။
-   - **Chords · Key · BPM** → instrumental WAV၊ ခန့်မှန်း key/BPM၊ timestamp ပါတဲ့ chord table နဲ့ `chords.json`။
-   - **Remove rhythm** → vocals + other instruments WAV။
-4. Track dropdown မှာ original/result ကို ရွေးပြီး Play နဲ့ နားထောင်ပါ။
-   Chord row ကို double-click လုပ်ရင် အဲဒီအချိန်ကို seek လုပ်ပါတယ်။
+3. **Prepare song** ကိုနှိပ်ပါ။ Vocal/Rhythm playback modes နဲ့ AI chords ကို ပြင်ဆင်ပါတယ်။
+4. **Vocal**, **Rhythm**, **Sing selected** controls တွေကို သုံးပါ။
 5. **Open exports** နဲ့ ထွက်လာတဲ့ 24-bit WAV / JSON ဖိုင်တွေကို ဖွင့်နိုင်ပါတယ်။
-
-ဒီဗားရှင်းမှာ **rhythm = drums + bass** လို့ သတ်မှတ်ထားပါတယ်။ Guitar/piano accompaniment က
-`other` ထဲမှာ ပါပါတယ်။ Remove rhythm လုပ်ရင် guitar/piano လို instrument တွေ ကျန်နိုင်ပါတယ်။
 
 ## Processing နဲ့ ကန့်သတ်ချက်များ
 
 - UI ကနေ သီးခြား worker process နဲ့ model ကို run ပါတယ်။ **Cancel** နဲ့ ရပ်နိုင်ပြီး
-  window ပိတ်ရင် လက်ရှိ job ကို ရပ်ပါတယ်။ Linux မှာ FFmpeg child process ကိုပါ ရပ်ပါတယ်။
+  window ပိတ်ရင် လက်ရှိ job ကို ရပ်ပါတယ်။ Linux/Windows မှာ FFmpeg child process ကိုပါ ရပ်ပါတယ်။
 - Song content + model အလိုက် float WAV stems ကို Qt ရဲ့ application cache folder ထဲ သိမ်းပါတယ်။
   တူညီတဲ့ သီချင်းနဲ့ model အတွက် stem ပြန်ခွဲစရာ မလိုပါ။ Standard နဲ့ Fine-tuned model cache မတူပါ။
 - `htdemucs` က default ပါ။ `htdemucs_ft` က model ensemble ဖြစ်လို့ ပိုနှေးပါတယ်။
+- Guitar-role model weights ကို ပထမ processing အချိန် download လုပ်ပါတယ်။
+  နောက်သီချင်းတွေမှာ ပြန် download မလုပ်ပါ။ CPU ပေါ်မှာ ပထမပြင်ဆင်ချိန် ပိုကြာနိုင်ပါတယ်။
 - Vocals/reverb/percussion တွေ 100% လုံးဝပျောက်မယ်လို့ အာမမခံနိုင်ပါ။
 - Chords က chroma template matching နဲ့ ခန့်မှန်းထားတဲ့ **major/minor triads** ပဲ ဖြစ်ပါတယ်။
   Seventh, suspended, diminished စတဲ့ chords တွေအတွက် dedicated chord model လိုပါတယ်။
@@ -140,6 +175,13 @@ src/rhythmokie/
   engine/pipeline.py   Cache and per-job exports
   engine/youtube.py    Audio-only YouTube downloader
   engine/prepare.py    Download → instrumental + chords → ready library item
+  engine/practice.py   Vocal/Rhythm toggle modes and complete practice assets
+  engine/guitar.py     Guitar extraction and lead/rhythm role model
+  engine/lyrics.py     Optional user lyrics and TXT/LRC import
+  engine/song_links.py StudioMaj7 chord/lyric sheet import
+  engine/sheet_alignment.py Estimated sheet timing and manual sync points
+  ui/song_sheet.py     Complete chord/lyrics window with synchronized playback
+  ui/theme.py          Shared color profile 2, palette, controls and dialogs
 ```
 
 Reference APIs: [Demucs](https://github.com/facebookresearch/demucs),

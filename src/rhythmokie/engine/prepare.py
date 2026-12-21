@@ -10,7 +10,9 @@ def prepare_song(root: Path, song_id: str, report: Callable[[str], None]) -> dic
     library = Library(root)
     song = library.get(song_id)
     if song["status"] == "ready":
-        return library.ready_result(song_id)
+        result = library.ready_result(song_id)
+        if result.get("practice_ready"):
+            return result
     directory = library.root / "songs" / song_id
     directory.mkdir(parents=True, exist_ok=True)
     try:
@@ -21,16 +23,23 @@ def prepare_song(root: Path, song_id: str, report: Callable[[str], None]) -> dic
             library.update(song_id, title=title, source=library.relative(source))
         library.update(song_id, status="separating", error="")
 
+        stage = "separating"
+
         def progress(message):
+            nonlocal stage
+            next_stage = stage
             if message.startswith("Estimating key"):
-                library.update(song_id, status="analyzing")
+                next_stage = "analyzing"
+            if next_stage != stage:
+                stage = next_stage
+                library.update(song_id, status=stage)
             report(message)
 
         result = run(
             source,
             directory,
             library.root / ".stems",
-            "analyze",
+            "practice",
             model=song["model"],
             device=song["device"],
             report=progress,
