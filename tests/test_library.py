@@ -1,0 +1,98 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from rhythmokie.library import ACTIVE_STATUSES, Library, youtube_url
+
+URL = "https://www.youtube.com/watch?v=aaaaaaaaaaa"
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        URL,
+        URL + "&list=playlist&t=30",
+        "youtu.be/aaaaaaaaaaa?si=tracking",
+        "https://music.youtube.com/watch?v=aaaaaaaaaaa",
+        "https://youtube.com/shorts/aaaaaaaaaaa",
+        "https://m.youtube.com/live/aaaaaaaaaaa",
+        "https://youtube.com/embed/aaaaaaaaaaa",
+    ],
+)
+def test_normalize_youtube_links(url):
+    assert youtube_url(url) == ("aaaaaaaaaaa", URL)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://youtube.com/playlist?list=playlist",
+        "https://example.com/watch?v=aaaaaaaaaaa",
+        "https://youtube.com.evil.test/watch?v=aaaaaaaaaaa",
+        "file:///tmp/audio.wav",
+        "https://youtu.be/short",
+        "https://user:password@youtu.be/aaaaaaaaaaa",
+        "https://youtu.be:999/aaaaaaaaaaa",
+        "https://youtu.be/aaaaaaaaaaa/extra",
+    ],
+)
+def test_reject_non_video_links(url):
+    with pytest.raises(ValueError):
+        youtube_url(url)
+
+
+def test_deduplicate_and_persist_list(tmp_path):
+    library = Library(tmp_path)
+    text = f"{URL}\nhttps://youtu.be/aaaaaaaaaaa\nhttps://youtu.be/bbbbbbbbbbb\n"
+    assert library.enqueue(text) == (2, 1)
+    assert library.enqueue(URL) == (0, 1)
+    reopened = Library(tmp_path)
+    assert [song["id"] for song in reopened.songs()] == ["aaaaaaaaaaa", "bbbbbbbbbbb"]
+    assert all(song["status"] == "queued" for song in reopened.songs())
+
+
+def test_invalid_list_is_atomic(tmp_path):
+    library = Library(tmp_path)
+    with pytest.raises(ValueError, match="Line 2"):
+        library.enqueue(URL + "\nnot-a-video")
+    assert library.songs() == []
+
+
+def test_recovery_and_missing_ready_files(tmp_path, save_ready):
+    library = Library(tmp_path)
+    library.enqueue(URL + "\nhttps://youtu.be/bbbbbbbbbbb")
+    for status in ACTIVE_STATUSES:
+        library.update("aaaaaaaaaaa", status=status)
+        library.recover()
+        assert library.get("aaaaaaaaaaa")["status"] == "queued"
+    result = save_ready(library, "bbbbbbbbbbb")
+    library.recover()
+    assert library.get("bbbbbbbbbbb")["status"] == "ready"
+    Path(result["audio"]).unlink()
+    library.recover()
+    assert library.get("bbbbbbbbbbb")["status"] == "failed"
+
+
+def test_relative_paths_allow_library_to_move(tmp_path, save_ready):
+    import shutil
+
+    library = Library(tmp_path / "original")
+    library.enqueue(URL)
+    save_ready(library, "aaaaaaaaaaa")
+    shutil.copytree(library.root, tmp_path / "moved")
+    result = Library(tmp_path / "moved").ready_result("aaaaaaaaaaa")
+    assert Path(result["audio"]).is_relative_to(tmp_path / "moved")
+    with pytest.raises(ValueError, match="outside"):
+        library.path("../outside.wav")
+
+
+def test_malformed_chords_are_rejected(tmp_path, save_ready):
+    library = Library(tmp_path)
+    library.enqueue(URL)
+    result = save_ready(library, "aaaaaaaaaaa")
+    data = result["analysis"]
+    data["chords"] = [{"start": 0, "end": 1}]
+    Path(result["metadata"]).write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="chord data"):
+        library.ready_result("aaaaaaaaaaa")

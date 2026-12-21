@@ -1,8 +1,11 @@
+import json
 import os
+import shutil
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("NUMBA_CACHE_DIR", "/tmp/rhythmokie-numba")
 os.environ.setdefault("XDG_CACHE_HOME", "/tmp/rhythmokie-test-cache")
+os.environ.setdefault("XDG_CONFIG_HOME", "/tmp/rhythmokie-test-config")
 
 import numpy as np
 import pytest
@@ -37,3 +40,36 @@ def fake_separator(monkeypatch):
 
     monkeypatch.setattr(pipeline, "separate", separate)
     return calls
+
+
+@pytest.fixture
+def save_ready(song):
+    def save(library, song_id, title="Test song"):
+        directory = library.root / "songs" / song_id
+        directory.mkdir(parents=True, exist_ok=True)
+        audio = directory / "instrumental.wav"
+        shutil.copy2(song, audio)
+        metadata = directory / "chords.json"
+        metadata.write_text(
+            json.dumps(
+                {
+                    "key": "C Major",
+                    "bpm": 120,
+                    "duration": 1,
+                    "chords": [
+                        {"start": 0, "end": 0.5, "label": "C", "confidence": 0.9},
+                        {"start": 0.5, "end": 1, "label": "Am", "confidence": 0.8},
+                    ],
+                }
+            )
+        )
+        library.update(
+            song_id,
+            status="ready",
+            title=title,
+            audio=library.relative(audio),
+            metadata=library.relative(metadata),
+        )
+        return library.ready_result(song_id)
+
+    return save

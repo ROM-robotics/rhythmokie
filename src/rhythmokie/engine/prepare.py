@@ -27,11 +27,18 @@ def prepare_song(root: Path, song_id: str, report: Callable[[str], None]) -> dic
             report(message)
 
         result = run(
-            source, directory, library.root / ".stems", "analyze",
-            model=song["model"], device=song["device"], report=progress,
+            source,
+            directory,
+            library.root / ".stems",
+            "analyze",
+            model=song["model"],
+            device=song["device"],
+            report=progress,
         )
         library.update(
-            song_id, status="ready", error="",
+            song_id,
+            status="ready",
+            error="",
             audio=library.relative(Path(result["audio"])),
             metadata=library.relative(Path(result["metadata"])),
         )

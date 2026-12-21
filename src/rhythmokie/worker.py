@@ -36,7 +36,10 @@ def main() -> int:
     try:
         # Third-party output belongs on stderr, never mixed into the protocol.
         with contextlib.redirect_stdout(sys.stderr):
-            report = lambda message: emit("progress", message=message)
+
+            def report(message):
+                emit("progress", message=message)
+
             if args.library:
                 from rhythmokie.engine.prepare import prepare_song
 
@@ -45,8 +48,13 @@ def main() -> int:
                 from rhythmokie.engine.pipeline import run
 
                 result = run(
-                    args.source, args.output, args.cache, args.action,
-                    args.model, args.device, report=report,
+                    args.source,
+                    args.output,
+                    args.cache,
+                    args.action,
+                    args.model,
+                    args.device,
+                    report=report,
                 )
         emit("result", result=result)
         return 0

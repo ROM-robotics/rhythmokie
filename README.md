@@ -36,9 +36,44 @@ NVIDIA GPU အတွက် CPU wheel install command အစား ကိုယ�
 PyTorch 2.5.1 / Torchaudio 2.5.1 CUDA wheels ကို install လုပ်ပါ။ App ထဲမှာ Auto သို့မဟုတ်
 NVIDIA CUDA ကို ရွေးနိုင်ပါတယ်။ CUDA မရရင် CPU ကို ရွေးပါ။
 
-## အသုံးပြုနည်း
+## YouTube queue နဲ့ သိမ်းထားတဲ့ သီချင်းများ
 
-1. **Open song** နဲ့ MP3, WAV, FLAC, M4A စတဲ့ audio file တစ်ခု ရွေးပါ။
+1. App ဖွင့်ပြီး **YouTube queue & library** tab မှာ YouTube video link တွေကို
+   **တစ်ကြောင်းတစ်ခု** paste လုပ်ပါ။ **Add to queue** ကိုနှိပ်ပါ။
+2. **Start / Resume** ကိုနှိပ်ပါ။ သီချင်းတွေကို တစ်ပုဒ်ချင်း audio download → vocal ဖျောက် →
+   chord/key/BPM ခန့်မှန်း → **Ready** အဖြစ် သိမ်းပါတယ်။ Video ကို download/display မလုပ်ပါ။
+3. Ready ဖြစ်တဲ့ သီချင်းကို ရွေးပြီး **ရွေးဆိုမယ် / Sing selected** နှိပ်ပါ
+   (သို့မဟုတ် row ကို double-click လုပ်ပါ)။ Instrumental အသံဖွင့်ပြီး လက်ရှိ chord ကို
+   စာလုံးကြီးနဲ့ ပြပါတယ်။ Timestamp ပါတဲ့ chord table နဲ့ seek လည်း သုံးနိုင်ပါတယ်။
+4. Queue က နောက်သီချင်းကို ပြင်ဆင်နေချိန်မှာ ready ဖြစ်ပြီးသားပုဒ်ကို ရွေးဆိုနိုင်ပါတယ်။
+
+Default library က **`~/Music/Rhythmokie/library`** ပါ။ **Choose folder** နဲ့ ပြောင်းနိုင်ပြီး
+နောက် app ဖွင့်ရင် နောက်ဆုံးရွေးထားတဲ့ library ကို ပြန်ဖွင့်ပါတယ်။ Download လုပ်ထားတဲ့ audio၊
+instrumental WAV၊ chords JSON နဲ့ queue စာရင်းအားလုံး library folder ထဲမှာ သိမ်းပါတယ်။
+Ready ဖြစ်ပြီးသားပုဒ်တွေကို offline ပြန်ဖွင့်နိုင်ပါတယ်။ WAV/stem cache တွေအတွက် disk space လိုပါတယ်။
+
+- **Pause after current** က လက်ရှိပုဒ်ကို အပြီးလုပ်ပြီး queue ကို ရပ်ပါတယ်။
+- **Cancel current** က လက်ရှိပုဒ်ကို ရပ်ပြီး queue run နေဆဲဆို နောက်ပုဒ်ကို ဆက်လုပ်ပါတယ်။
+- Download/processing error ဖြစ်ရင် **Failed** နဲ့ details ပြပြီး နောက်ပုဒ်ကို ဆက်လုပ်ပါတယ်။
+  **Retry selected** နဲ့ ပြန်ကြိုးစားနိုင်ပါတယ်။ Retry မှာ လက်ရှိ Model/Device ကို သုံးပါတယ်။
+- **Skip queued** နဲ့ မလုပ်ချင်တဲ့ pending သီချင်းကို skip လုပ်နိုင်ပါတယ်။
+- App ပိတ်လိုက်ရင် လက်ရှိပုဒ်ကို cancel လုပ်ပြီး စာရင်းကို သိမ်းထားပါတယ်။
+  Crash ဖြစ်သွားတဲ့ unfinished jobs ကို ပြန်ဖွင့်ချိန် Queued အဖြစ် ပြန်ထားပါတယ်။
+  Queue ကို ဆက်လုပ်ဖို့ **Start / Resume** နှိပ်ပါ။
+- တူညီတဲ့ video link တွေကို duplicate မထည့်ပါ။ Video link ထဲမှာ `list=` ပါရင်လည်း
+  အဲဒီ video တစ်ပုဒ်ပဲ ယူပါတယ်။ Playlist-only link မဟုတ်ဘဲ video link တစ်ခုချင်း ထည့်ပါ။
+- Live/upcoming streams နဲ့ 30 မိနစ်ထက်ရှည်တဲ့ video တွေကို လက်မခံပါ။
+  Private/unavailable video၊ network error တွေကို Failed အဖြစ် ပြပါတယ်။
+- YouTube audio extraction အတွက် [yt-dlp](https://github.com/yt-dlp/yt-dlp#embedding-yt-dlp)
+  ကို သုံးပါတယ်။ လက်ရှိ Python 3.10 environment မှာ run နိုင်ပေမဲ့ setup အသစ်အတွက်
+  Python 3.11–3.12 ကို သုံးပါ။
+
+Library တစ်ခုကို app window တစ်ခုကပဲ queue run လုပ်နိုင်ပါတယ်။ Local audio processing နဲ့
+YouTube processing ကိုလည်း တစ်ပြိုင်နက်မလုပ်အောင် ထိန်းထားပါတယ်။
+
+## Local audio အသုံးပြုနည်း
+
+1. **Local audio tools** tab ရဲ့ **Open song** နဲ့ MP3, WAV, FLAC, M4A စတဲ့ audio file ရွေးပါ။
 2. **Export folder** ရွေးပါ။ Default က `~/Music/Rhythmokie` ပါ။
 3. လိုချင်တဲ့ action ကို နှိပ်ပါ။
    - **Remove vocal** → drums + bass + other ပါတဲ့ instrumental WAV။
@@ -82,6 +117,8 @@ QT_QPA_PLATFORM=offscreen python -m pytest tests/test_ui.py
 
 ပုံမှန် tests တွေက model download မလုပ်ပါ။ Cached synthetic stems နဲ့ remix/export,
 chord estimation, invalid inputs, worker protocol နဲ့ Qt UI state/cancellation ကို စစ်ပါတယ်။
+YouTube downloader adapter ကို fixture နဲ့ စစ်ပြီး၊ queue order, pause/cancel/retry,
+duplicate links, library persistence/recovery နဲ့ ready song ရွေးဆိုခြင်းကိုလည်း စစ်ပါတယ်။
 Real model smoke test အတွက် (ပထမ run မှာ model download လုပ်ပါမယ်):
 
 ```bash
@@ -93,11 +130,16 @@ src/rhythmokie/
   __main__.py          App entry point
   ui/main_window.py    File/actions/player/chord table
   ui/jobs.py           Qt async process controller
+  ui/library_panel.py  YouTube list, queue controls and ready song selection
+  ui/queue.py          Sequential queue and exclusive library lock
+  library.py           SQLite library, saved paths and recovery
   worker.py            JSON progress/result protocol
   engine/audio.py      FFmpeg decoding and WAV mixing
   engine/separator.py  Demucs inference
   engine/analysis.py   Key/BPM/chord estimates
   engine/pipeline.py   Cache and per-job exports
+  engine/youtube.py    Audio-only YouTube downloader
+  engine/prepare.py    Download → instrumental + chords → ready library item
 ```
 
 Reference APIs: [Demucs](https://github.com/facebookresearch/demucs),

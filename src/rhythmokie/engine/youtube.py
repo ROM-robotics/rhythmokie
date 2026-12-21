@@ -9,7 +9,9 @@ from rhythmokie.library import youtube_url
 
 
 def download_audio(
-    url: str, directory: Path, report: Callable[[str], None],
+    url: str,
+    directory: Path,
+    report: Callable[[str], None],
 ) -> tuple[Path, str]:
     from yt_dlp import YoutubeDL
     from yt_dlp.utils import DownloadError

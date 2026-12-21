@@ -1,12 +1,15 @@
 """Durable song library and queue. Paths inside the database are relative to its root."""
 
 import json
+import math
 import re
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
+
+import soundfile as sf
 
 ACTIVE_STATUSES = ("processing", "downloading", "separating", "analyzing")
 STATUSES = (*ACTIVE_STATUSES, "queued", "ready", "failed", "cancelled")
@@ -109,11 +112,18 @@ class Library:
         return count, len(videos) - count
 
     def update(self, song_id: str, **fields) -> None:
-        allowed = {"title", "status", "error", "source", "audio", "metadata"}
+        allowed = {"title", "status", "error", "source", "audio", "metadata", "model", "device"}
         if not fields or not fields.keys() <= allowed:
             raise ValueError("Unsupported library update.")
         if "status" in fields and fields["status"] not in STATUSES:
             raise ValueError("Unknown queue status.")
+        if "model" in fields:
+            from rhythmokie.engine.separator import MODELS
+
+            if fields["model"] not in MODELS:
+                raise ValueError("Unsupported model.")
+        if "device" in fields and fields["device"] not in ("auto", "cpu", "cuda"):
+            raise ValueError("Unsupported device.")
         fields["updated_at"] = datetime.now(timezone.utc).isoformat()
         assignments = ", ".join(f"{name} = ?" for name in fields)
         with self.connect() as db:
@@ -141,11 +151,15 @@ class Library:
                 self.update(song["id"], status="queued", error="Interrupted; ready to resume.")
             elif song["status"] == "ready":
                 try:
-                    valid = self.path(song["audio"]).is_file() and self.path(song["metadata"]).is_file()
+                    valid = (
+                        self.path(song["audio"]).is_file() and self.path(song["metadata"]).is_file()
+                    )
                 except (ValueError, OSError):
                     valid = False
                 if not valid:
-                    self.update(song["id"], status="failed", error="Saved files missing. Retry song.")
+                    self.update(
+                        song["id"], status="failed", error="Saved files missing. Retry song."
+                    )
 
     def ready_result(self, song_id: str) -> dict:
         song = self.get(song_id)
@@ -155,12 +169,46 @@ class Library:
         if not audio.is_file() or not metadata.is_file():
             raise ValueError("Saved files are missing. Retry this song to prepare it again.")
         analysis = json.loads(metadata.read_text(encoding="utf-8"))
-        if not isinstance(analysis, dict) or not {"key", "bpm", "chords", "duration"} <= analysis.keys():
+        if (
+            not isinstance(analysis, dict)
+            or not {"key", "bpm", "chords", "duration"} <= analysis.keys()
+        ):
             raise ValueError("Saved chord data is invalid. Retry this song.")
         if not isinstance(analysis["chords"], list):
             raise ValueError("Saved chord data is invalid. Retry this song.")
+
+        def number(value):
+            return isinstance(value, (int, float)) and math.isfinite(value)
+
+        duration = analysis["duration"]
+        if not number(duration) or duration <= 0 or not isinstance(analysis["key"], str):
+            raise ValueError("Saved chord data is invalid. Retry this song.")
+        if analysis["bpm"] is not None and (not number(analysis["bpm"]) or analysis["bpm"] <= 0):
+            raise ValueError("Saved tempo data is invalid. Retry this song.")
+        previous_end = 0
+        for chord in analysis["chords"]:
+            if (
+                not isinstance(chord, dict)
+                or not {"start", "end", "label", "confidence"} <= chord.keys()
+                or not all(number(chord[key]) for key in ("start", "end", "confidence"))
+                or not isinstance(chord["label"], str)
+                or not (previous_end <= chord["start"] < chord["end"] <= duration + 0.01)
+                or not 0 <= chord["confidence"] <= 1
+            ):
+                raise ValueError("Saved chord data is invalid. Retry this song.")
+            previous_end = chord["end"]
+        try:
+            info = sf.info(audio)
+            if info.frames <= 0:
+                raise ValueError("Saved audio is empty. Retry this song.")
+        except sf.LibsndfileError as error:
+            raise ValueError("Saved audio is damaged. Retry this song.") from error
         return {
-            "action": "analyze", "song_id": song_id, "title": song["title"],
-            "audio": str(audio), "metadata": str(metadata), "analysis": analysis,
+            "action": "analyze",
+            "song_id": song_id,
+            "title": song["title"],
+            "audio": str(audio),
+            "metadata": str(metadata),
+            "analysis": analysis,
             "folder": str(audio.parent),
         }

@@ -27,7 +27,7 @@ def until(app, predicate, seconds=15):
 
 
 def test_window_file_result_and_chord_state(app, song, tmp_path):
-    window = MainWindow()
+    window = MainWindow(library_root=tmp_path / "library")
     assert all(not button.isEnabled() for button in window.action_buttons)
     window.load_source(song)
     assert all(button.isEnabled() for button in window.action_buttons)
@@ -99,8 +99,8 @@ def test_cancel_stops_process_and_allows_reuse(app):
     until(app, lambda: not runner.busy)
 
 
-def test_window_close_cancels_active_job(app):
-    window = MainWindow()
+def test_window_close_cancels_active_job(app, tmp_path):
+    window = MainWindow(library_root=tmp_path / "library")
     window.show()
     window.runner._settled = False
     window.runner.process.start(sys.executable, ["-c", "import time; time.sleep(30)"])
@@ -108,3 +108,36 @@ def test_window_close_cancels_active_job(app):
     QTimer.singleShot(0, window.close)
     until(app, lambda: not window.isVisible())
     assert not window.runner.busy
+
+
+def test_ready_library_song_loads_chords_and_survives_restart(
+    app, tmp_path, save_ready, monkeypatch
+):
+    root = tmp_path / "library"
+    window = MainWindow(library_root=root)
+    library = window.library_panel.controller.library
+    library.enqueue("https://youtu.be/aaaaaaaaaaa\nhttps://youtu.be/bbbbbbbbbbb")
+    save_ready(library, "aaaaaaaaaaa", "First song")
+    save_ready(library, "bbbbbbbbbbb", "Second song")
+    played = []
+    monkeypatch.setattr(window.player, "play", lambda: played.append(True))
+    window.library_panel.refresh()
+    window.library_panel.table.selectRow(0)
+    window.library_panel.sing_button.click()
+    assert played == [True]
+    assert "First song" in window.track.currentText()
+    assert window.table.rowCount() == 2 and window.current_chord.text() == "C"
+    window._position_changed(750)
+    assert window.current_chord.text() == "Am"
+    window._queue_activity(True)
+    window.library_panel.table.selectRow(1)
+    window.library_panel.sing_button.click()
+    assert "Second song" in window.track.currentText() and window.track.count() == 1
+    assert window._queue_busy and window.progress.maximum() == 0
+    window._queue_activity(False)
+    window.close()
+    app.processEvents()
+    reopened = MainWindow(library_root=root)
+    assert len(reopened.library_panel.rows) == 2
+    assert all(song["status"] == "ready" for song in reopened.library_panel.rows)
+    reopened.close()

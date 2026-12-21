@@ -1,21 +1,37 @@
+import sqlite3
 from pathlib import Path
 from typing import Callable
 
-from PySide6.QtCore import QSettings, Qt, Signal
+from PySide6.QtCore import QSettings, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtCore import QUrl
 from PySide6.QtWidgets import (
-    QAbstractItemView, QFileDialog, QGridLayout, QHBoxLayout, QHeaderView, QLabel,
-    QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem,
-    QVBoxLayout, QWidget,
+    QAbstractItemView,
+    QFileDialog,
+    QGridLayout,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QLineEdit,
+    QMessageBox,
+    QPlainTextEdit,
+    QPushButton,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
 )
 
 from rhythmokie.ui.queue import QueueController
 
 STATUS_LABELS = {
-    "queued": "Queued", "processing": "Starting…", "downloading": "Downloading…",
-    "separating": "Removing vocal…", "analyzing": "Finding chords…", "ready": "Ready",
-    "failed": "Failed", "cancelled": "Cancelled",
+    "queued": "Queued",
+    "processing": "Starting…",
+    "downloading": "Downloading…",
+    "separating": "Removing vocal…",
+    "analyzing": "Finding chords…",
+    "ready": "Ready",
+    "failed": "Failed",
+    "cancelled": "Cancelled",
 }
 
 
@@ -83,7 +99,9 @@ class LibraryPanel(QWidget):
         self.table.setHorizontalHeaderLabels(["Song", "Status", "Details"])
         self.table.setMinimumHeight(150)
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        self.table.horizontalHeader().setSectionResizeMode(
+            1, QHeaderView.ResizeMode.ResizeToContents
+        )
         self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
         self.table.verticalHeader().hide()
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -115,7 +133,7 @@ class LibraryPanel(QWidget):
             return True
         try:
             replacement = QueueController(root, self)
-        except (OSError, RuntimeError, ValueError) as error:
+        except (OSError, RuntimeError, ValueError, sqlite3.Error) as error:
             self.progress.emit(str(error))
             self.counts.setText(str(error))
             if self.controller is None:
@@ -125,6 +143,7 @@ class LibraryPanel(QWidget):
             self.controller.close()
             self.controller.deleteLater()
         self.controller = replacement
+        replacement.external_busy = self._external_busy
         replacement.changed.connect(self.refresh)
         replacement.progress.connect(self.progress)
         replacement.activity_changed.connect(self._activity)
@@ -135,8 +154,14 @@ class LibraryPanel(QWidget):
 
     def _set_available(self, available: bool):
         for button in (
-            self.add_button, self.start_button, self.pause_button, self.cancel_current,
-            self.sing_button, self.retry_button, self.skip_button, self.open_folder,
+            self.add_button,
+            self.start_button,
+            self.pause_button,
+            self.cancel_current,
+            self.sing_button,
+            self.retry_button,
+            self.skip_button,
+            self.open_folder,
         ):
             button.setEnabled(available)
 
@@ -149,9 +174,13 @@ class LibraryPanel(QWidget):
         self.table.blockSignals(True)
         self.table.setRowCount(len(self.rows))
         for row, song in enumerate(self.rows):
-            for column, value in enumerate((
-                song["title"], STATUS_LABELS.get(song["status"], song["status"]), song["error"],
-            )):
+            for column, value in enumerate(
+                (
+                    song["title"],
+                    STATUS_LABELS.get(song["status"], song["status"]),
+                    song["error"],
+                )
+            ):
                 item = QTableWidgetItem(value)
                 item.setToolTip(song["url"] if column == 0 else value)
                 self.table.setItem(row, column, item)
@@ -198,7 +227,9 @@ class LibraryPanel(QWidget):
     def _pause(self):
         if self.controller:
             self.controller.pause()
-            self.progress.emit("Queue paused. The current song will finish; waiting songs are saved.")
+            self.progress.emit(
+                "Queue paused. The current song will finish; waiting songs are saved."
+            )
 
     def _cancel(self):
         if self.controller:
@@ -207,7 +238,7 @@ class LibraryPanel(QWidget):
     def _retry(self):
         song = self.selected()
         if self.controller and song:
-            self.controller.retry(song["id"])
+            self.controller.retry(song["id"], *self.options())
 
     def _skip(self):
         song = self.selected()
@@ -239,7 +270,9 @@ class LibraryPanel(QWidget):
             self.refresh()
 
     def _browse(self):
-        folder = QFileDialog.getExistingDirectory(self, "Choose library folder", self.library_path.text())
+        folder = QFileDialog.getExistingDirectory(
+            self, "Choose library folder", self.library_path.text()
+        )
         if folder and self.open_library(Path(folder)):
             QSettings().setValue("library/root", str(self.controller.library.root))
 

@@ -51,10 +51,15 @@ class QueueController(QObject):
         self.changed.emit()
         self.activity_changed.emit(self.busy)
 
-    def retry(self, song_id: str) -> None:
+    def retry(self, song_id: str, model: str | None = None, device: str | None = None) -> None:
         if self.library.get(song_id)["status"] not in ("failed", "cancelled"):
             return
-        self.library.update(song_id, status="queued", error="")
+        fields = {"status": "queued", "error": ""}
+        if model is not None:
+            fields["model"] = model
+        if device is not None:
+            fields["device"] = device
+        self.library.update(song_id, **fields)
         self.changed.emit()
         if self.running and not self.active_id:
             self._advance()

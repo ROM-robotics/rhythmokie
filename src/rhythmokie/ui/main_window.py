@@ -73,8 +73,8 @@ class MainWindow(QMainWindow):
     def __init__(self, library_root: Path | None = None):
         super().__init__()
         self.setWindowTitle("Rhythmokie — Vocal & Rhythm Studio")
-        self.resize(1180, 920)
-        self.setMinimumSize(1000, 820)
+        self.resize(1180, 980)
+        self.setMinimumSize(1000, 900)
         self.setStyleSheet(STYLE)
         self.source: Path | None = None
         self.last_folder: Path | None = None
@@ -83,7 +83,8 @@ class MainWindow(QMainWindow):
         self._queue_busy = False
         default_library = (
             Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.MusicLocation))
-            / "Rhythmokie" / "library"
+            / "Rhythmokie"
+            / "library"
         )
         self._library_root = library_root or Path(
             QSettings().value("library/root", str(default_library))
@@ -189,7 +190,8 @@ class MainWindow(QMainWindow):
         local_layout.addWidget(panel)
         self.library_panel = LibraryPanel(
             self._library_root,
-            lambda: (self.model.currentData(), self.device.currentData()), self,
+            lambda: (self.model.currentData(), self.device.currentData()),
+            self,
         )
         self.library_panel.song_selected.connect(self._library_song_selected)
         self.library_panel.progress.connect(self._status)
@@ -248,6 +250,7 @@ class MainWindow(QMainWindow):
         self.current_chord.setStyleSheet("font-size: 44px; font-weight: 700; color: #9af1d7;")
         layout.addWidget(self.current_chord)
         self.table = QTableWidget(0, 4)
+        self.table.setMinimumHeight(120)
         self.table.setHorizontalHeaderLabels(["Start", "End", "Chord", "Template match"])
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.table.verticalHeader().hide()
@@ -464,6 +467,7 @@ class MainWindow(QMainWindow):
             self.runner.cancel()
             event.ignore()
         else:
+            self._close_pending = False
             if controller:
                 controller.close()
             self.player.stop()

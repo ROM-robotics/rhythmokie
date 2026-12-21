@@ -6,6 +6,12 @@ import sys
 from PySide6.QtCore import QObject, QProcess, Signal
 
 
+def worker_command(arguments: list[str]) -> tuple[str, list[str]]:
+    if getattr(sys, "frozen", False):
+        return sys.executable, ["--worker", *arguments]
+    return sys.executable, ["-u", "-m", "rhythmokie.worker", *arguments]
+
+
 class JobRunner(QObject):
     """Keep Qt responsive and allow cancellation during model loading/inference."""
 
@@ -42,7 +48,8 @@ class JobRunner(QObject):
         self._error = None
         self._cancelled = False
         self._settled = False
-        self.process.start(sys.executable, ["-u", "-m", "rhythmokie.worker", *arguments])
+        program, args = worker_command(arguments)
+        self.process.start(program, args)
 
     def cancel(self) -> None:
         if not self.busy:
