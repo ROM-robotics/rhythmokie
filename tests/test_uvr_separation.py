@@ -191,12 +191,14 @@ def test_vocals_only_mode_runs_one_model_and_saves_instrumental_residual(
     song, tmp_path, monkeypatch
 ):
     original, rate = sf.read(song, dtype="float32", always_2d=True)
-    vocals = original * 0.35
+    vocals = original[:-3] * 0.35
     vocals_path = tmp_path / "stem_vocals.wav"
     sf.write(vocals_path, vocals, rate, subtype="FLOAT")
     selected = []
+    decoded_paths = []
 
     def fake_decode(source, target):
+        decoded_paths.append(target)
         sf.write(target, original, rate, subtype="FLOAT")
 
     class Analysis:
@@ -204,6 +206,7 @@ def test_vocals_only_mode_runs_one_model_and_saves_instrumental_residual(
             return {"key": "C Major", "bpm": 120, "duration": 1, "chords": []}
 
     def separate(source, output, report, *, device, target_stems):
+        assert source == decoded_paths[0]
         selected.append(target_stems)
         return {"vocals": vocals_path}
 
@@ -227,7 +230,8 @@ def test_vocals_only_mode_runs_one_model_and_saves_instrumental_residual(
         result["stems"]["instrumental"], dtype="float32", always_2d=True
     )
     assert accompaniment_rate == rate
-    np.testing.assert_allclose(accompaniment + vocals, original, atol=1e-6)
+    aligned_vocals = np.pad(vocals, ((0, 3), (0, 0)))
+    np.testing.assert_allclose(accompaniment + aligned_vocals, original, atol=1e-6)
     assert result["separation_mode"] == UVR_VOCALS_MODEL
     assert set(result["tracks"]) == set(practice.MODES)
 

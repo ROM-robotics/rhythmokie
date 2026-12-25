@@ -19,6 +19,7 @@ MODES = {
     "vocal_on_rhythm_off": (True, False),
     "vocal_off_rhythm_off": (False, False),
 }
+STEM_LENGTH_TOLERANCE_SECONDS = 0.1
 
 
 def export_modes(original, vocals, rhythm, directory: Path, rate: int) -> dict[str, str]:
@@ -111,7 +112,7 @@ def prepare_uvr_practice(
         else "Starting UVR6 multi-track separation…"
     )
     extracted = separate_instruments(
-        source,
+        decoded,
         directory,
         report,
         device=device,
@@ -120,8 +121,26 @@ def prepare_uvr_practice(
     separated = {}
     for name, path in extracted.items():
         audio, stem_rate = read_audio(path)
-        if stem_rate != rate or audio.shape != original.shape:
-            raise ValueError(f"UVR6 {name} track does not match the source audio length.")
+        if stem_rate != rate:
+            raise ValueError(f"UVR6 {name} track sample rate does not match the source audio.")
+        if audio.shape[1:] != original.shape[1:]:
+            raise ValueError(f"UVR6 {name} track channels do not match the source audio.")
+        difference = len(audio) - len(original)
+        if difference:
+            tolerance = max(2048, int(rate * STEM_LENGTH_TOLERANCE_SECONDS))
+            if abs(difference) > tolerance:
+                raise ValueError(
+                    f"UVR6 {name} track is {abs(difference)} samples "
+                    f"{'longer' if difference > 0 else 'shorter'} than the source audio."
+                )
+            report(
+                f"Aligning UVR6 {name} track to source length "
+                f"({abs(difference)} sample adjustment)…"
+            )
+            if difference > 0:
+                audio = audio[: len(original)]
+            else:
+                audio = np.pad(audio, ((0, -difference), (0, 0)))
         separated[name] = audio
 
     residual = original.copy()

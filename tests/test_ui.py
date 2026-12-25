@@ -353,11 +353,12 @@ def test_song_sheet_can_toggle_individual_uvr_stems(app, tmp_path, save_ready):
     sheet = window.song_window
     assert sheet.stem_panel.isVisible()
     assert len(window._stem_players) == 9
-    assert not sheet.stem_checkboxes["vocals"].isChecked()
-    sheet.stem_checkboxes["vocals"].setChecked(True)
-    assert window._stem_checkboxes["vocals"].isChecked()
-    window._stem_checkboxes["vocals"].setChecked(False)
-    assert not sheet.stem_checkboxes["vocals"].isChecked()
+    assert not sheet.stem_buttons["vocals"].isChecked()
+    sheet.stem_buttons["vocals"].setChecked(True)
+    assert window._stem_buttons["vocals"].isChecked()
+    assert "Vocals: On" == window._stem_buttons["vocals"].text()
+    window._stem_buttons["vocals"].setChecked(False)
+    assert not sheet.stem_buttons["vocals"].isChecked()
     assert not window.vocal_button.isEnabled() and not window.rhythm_button.isEnabled()
     window.close()
     app.processEvents()

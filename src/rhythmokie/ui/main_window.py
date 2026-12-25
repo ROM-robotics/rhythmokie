@@ -6,7 +6,6 @@ from PySide6.QtCore import QSettings, QStandardPaths, Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtWidgets import (
-    QCheckBox,
     QComboBox,
     QFileDialog,
     QGridLayout,
@@ -32,6 +31,7 @@ from rhythmokie.storage import safe_folder_name
 from rhythmokie.ui.jobs import JobRunner
 from rhythmokie.ui.library_panel import LibraryPanel
 from rhythmokie.ui.song_sheet import SongSheetWindow
+from rhythmokie.ui.stem_controls import StemControls
 from rhythmokie.ui.theme import ProfileBackground, apply_theme
 
 
@@ -45,7 +45,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle("Rhythmokie — Vocal & Rhythm Studio")
         self.resize(1180, 980)
-        self.setMinimumSize(1000, 700)
+        self.setMinimumSize(640, 560)
         apply_theme()
         self.source: Path | None = None
         self.last_folder: Path | None = None
@@ -61,7 +61,7 @@ class MainWindow(QMainWindow):
         self._lyrics_target: dict | None = None
         self._stem_players: dict[str, QMediaPlayer] = {}
         self._stem_outputs: dict[str, QAudioOutput] = {}
-        self._stem_checkboxes: dict[str, QCheckBox] = {}
+        self._stem_buttons: dict[str, QPushButton] = {}
         self._stem_paths: dict[str, str] = {}
         self._updating_stem_checks = False
         self.song_window: SongSheetWindow | None = None
@@ -101,12 +101,15 @@ class MainWindow(QMainWindow):
         root = ProfileBackground()
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
+        scroll.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
         scroll.setWidget(root)
         scroll.setStyleSheet("QScrollArea { border: 0; }")
         self.setCentralWidget(scroll)
         layout = QVBoxLayout(root)
+        self.root_layout = layout
+        root.setMaximumWidth(1800)
         layout.setSizeConstraint(QLayout.SizeConstraint.SetMinimumSize)
-        layout.setContentsMargins(28, 24, 28, 24)
+        layout.setContentsMargins(20, 18, 20, 18)
         layout.setSpacing(14)
         title = QLabel("Rhythmokie")
         title.setObjectName("title")
@@ -119,7 +122,7 @@ class MainWindow(QMainWindow):
         title_row.addWidget(self.lyrics_search_button)
         layout.addLayout(title_row)
         self.source_tabs = QTabWidget()
-        self.source_tabs.setMinimumHeight(335)
+        self.source_tabs.setMinimumHeight(270)
         local = QWidget()
         local_layout = QVBoxLayout(local)
         local_layout.setContentsMargins(8, 12, 8, 8)
@@ -277,34 +280,24 @@ class MainWindow(QMainWindow):
         seek_row.addWidget(self.volume)
         layout.addLayout(seek_row)
 
-        self.stem_panel = QWidget()
-        stem_layout = QGridLayout(self.stem_panel)
-        stem_layout.setContentsMargins(8, 2, 8, 2)
-        self.stem_hint = QLabel(
-            "UVR6 tracks · toggle each part while playing"
+        self.stem_controls = StemControls(
+            hint="Choose which separated tracks to hear. Active buttons are highlighted."
         )
-        self.stem_hint.setWordWrap(True)
-        stem_layout.addWidget(self.stem_hint, 0, 0, 1, 4)
-        self.stem_keys = (
-            ("vocals", "Vocals"),
-            ("guitar", "Guitar"),
-            ("keys", "Keys / piano"),
-            ("synthesizer", "Synth"),
-            ("bass", "Bass"),
-            ("drums", "Drums"),
-            ("percussion", "Percussion"),
-            ("orchestra", "Orchestra"),
-            ("other", "Other / remainder"),
-            ("instrumental", "Instrumental"),
-        )
-        for index, (key, label) in enumerate(self.stem_keys):
-            checkbox = QCheckBox(label)
-            checkbox.setToolTip(f"Include the separated {label.lower()} stem in playback")
-            checkbox.toggled.connect(lambda checked, name=key: self._stem_toggled(name, checked))
-            self._stem_checkboxes[key] = checkbox
-            stem_layout.addWidget(checkbox, 1 + index // 4, index % 4)
-        self.stem_panel.setVisible(False)
+        self.stem_controls.stem_toggled.connect(self._stem_toggled)
+        self._stem_buttons = self.stem_controls.buttons
+        self.stem_panel = self.stem_controls
+        self.stem_hint = self.stem_controls.hint
         layout.addWidget(self.stem_panel)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if not hasattr(self, "root_layout") or not hasattr(self, "source_tabs"):
+            return
+        compact = self.width() < 850
+        margin = 10 if compact else 20
+        self.root_layout.setContentsMargins(margin, margin, margin, margin)
+        self.root_layout.setSpacing(8 if compact else 14)
+        self.source_tabs.setMinimumHeight(230 if compact else 270)
 
     def load_source(self, path: Path) -> None:
         if self.runner.busy:
@@ -819,28 +812,20 @@ class MainWindow(QMainWindow):
         self._stem_outputs.clear()
         self._stem_paths = dict(stems or {})
         self.stem_panel.setVisible(bool(self._stem_paths))
-        if "instrumental" in self._stem_paths:
-            self.stem_hint.setText(
-                "Vocals-only split · toggle Vocals / Instrumental during playback"
-            )
-        else:
-            self.stem_hint.setText(
-                "Multi-track stems · Other / remainder completes the original mix"
-            )
+        self.stem_controls.set_stems(self._stem_paths)
         self._updating_stem_checks = True
         try:
-            for name, checkbox in self._stem_checkboxes.items():
-                checkbox.blockSignals(True)
-                checkbox.setEnabled(name in self._stem_paths)
+            for name, button in self._stem_buttons.items():
                 # Default to a karaoke mix; the user can enable vocals or mute
                 # any other stem while playback continues.
-                checkbox.setChecked(name in self._stem_paths and name != "vocals")
-                checkbox.blockSignals(False)
+                self.stem_controls.set_state(
+                    name, name in self._stem_paths and name != "vocals"
+                )
         finally:
             self._updating_stem_checks = False
         if self._stem_paths:
             for name, path in self._stem_paths.items():
-                if name not in self._stem_checkboxes:
+                if name not in self._stem_buttons:
                     continue
                 output = QAudioOutput(self)
                 output.setVolume(self.volume.value() / 100)
@@ -850,8 +835,8 @@ class MainWindow(QMainWindow):
                 self._stem_outputs[name] = output
                 self._stem_players[name] = player
             if self.song_window:
-                for name, checkbox in self._stem_checkboxes.items():
-                    self.song_window.set_stem_state(name, checkbox.isChecked())
+                for name, button in self._stem_buttons.items():
+                    self.song_window.set_stem_state(name, button.isChecked())
             self.audio_output.setVolume(0)
         else:
             self.audio_output.setVolume(self.volume.value() / 100)
@@ -875,17 +860,17 @@ class MainWindow(QMainWindow):
             self.song_window.set_stem_state(name, enabled)
 
     def _song_stem_requested(self, name: str, enabled: bool) -> None:
-        checkbox = self._stem_checkboxes.get(name)
-        if checkbox is not None and checkbox.isEnabled():
-            checkbox.setChecked(enabled)
+        button = self._stem_buttons.get(name)
+        if button is not None and button.isEnabled():
+            button.setChecked(enabled)
 
     def _sync_stem_players(self, state: QMediaPlayer.PlaybackState | None = None) -> None:
         if state is None:
             state = self.player.playbackState()
         position = self.player.position()
         for name, player in self._stem_players.items():
-            checkbox = self._stem_checkboxes.get(name)
-            if checkbox is None or not checkbox.isChecked():
+            button = self._stem_buttons.get(name)
+            if button is None or not button.isChecked():
                 player.pause()
                 continue
             if abs(player.position() - position) > 250:

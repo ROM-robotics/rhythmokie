@@ -4,17 +4,18 @@ from bisect import bisect_right
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QColor, QKeySequence, QShortcut, QTextCursor
 from PySide6.QtWidgets import (
+    QBoxLayout,
     QCheckBox,
     QComboBox,
     QFileDialog,
     QFrame,
-    QGridLayout,
     QHBoxLayout,
     QLabel,
     QMainWindow,
     QMessageBox,
     QPinchGesture,
     QPushButton,
+    QScrollArea,
     QTextBrowser,
     QTextEdit,
     QVBoxLayout,
@@ -25,6 +26,7 @@ from rhythmokie.engine.lyrics import parse_lyrics
 from rhythmokie.engine.sheet_alignment import sheet_rows as sheet_rows
 from rhythmokie.engine.sheet_alignment import sheet_timeline
 from rhythmokie.ui.chord_display import AnimatedChord
+from rhythmokie.ui.stem_controls import StemControls
 from rhythmokie.ui.theme import COLORS, ProfileBackground, apply_theme
 
 
@@ -302,9 +304,11 @@ class SongSheetWindow(QMainWindow):
         super().__init__(parent, Qt.WindowType.Window)
         apply_theme()
         self.resize(1100, 850)
+        self.setMinimumSize(640, 540)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         self.result = result
         root = ProfileBackground()
+        root.setMaximumWidth(1800)
         layout = QVBoxLayout(root)
         layout.setContentsMargins(28, 20, 28, 20)
         self.title = QLabel()
@@ -328,37 +332,17 @@ class SongSheetWindow(QMainWindow):
         for button in (self.vocal_button, self.rhythm_button, self.play_button, self.stop_button):
             controls.addWidget(button)
         layout.addLayout(controls)
-        self.stem_panel = QWidget()
-        stem_layout = QGridLayout(self.stem_panel)
-        stem_layout.setContentsMargins(0, 0, 0, 0)
-        self.stem_hint = QLabel("AI track stems · toggle parts during playback")
-        self.stem_hint.setObjectName("muted")
-        stem_layout.addWidget(self.stem_hint, 0, 0, 1, 4)
-        self.stem_checkboxes: dict[str, QCheckBox] = {}
+        self.stem_controls = StemControls(
+            hint="Choose which separated tracks to hear. Active buttons are highlighted."
+        )
+        self.stem_controls.stem_toggled.connect(
+            lambda name, enabled: self.stem_requested.emit(name, enabled)
+        )
+        self.stem_panel = self.stem_controls
+        self.stem_hint = self.stem_controls.hint
+        self.stem_buttons = self.stem_controls.buttons
         self._stem_state: dict[str, bool] = {}
         self._stem_song_key = None
-        for index, (key, label) in enumerate(
-            (
-                ("vocals", "Vocals"),
-                ("guitar", "Guitar"),
-                ("keys", "Keys"),
-                ("synthesizer", "Synth"),
-                ("bass", "Bass"),
-                ("drums", "Drums"),
-                ("percussion", "Percussion"),
-                ("orchestra", "Orchestra"),
-                ("other", "Other"),
-                ("instrumental", "Instrumental"),
-            )
-        ):
-            checkbox = QCheckBox(label)
-            checkbox.setToolTip(f"Play the {label.lower()} stem")
-            checkbox.toggled.connect(
-                lambda checked, name=key: self.stem_requested.emit(name, checked)
-            )
-            self.stem_checkboxes[key] = checkbox
-            stem_layout.addWidget(checkbox, 1 + index // 4, index % 4)
-        self.stem_panel.setVisible(False)
         layout.addWidget(self.stem_panel)
         card = QFrame()
         card.setObjectName("card")
@@ -400,7 +384,8 @@ class SongSheetWindow(QMainWindow):
         )
         sync_row.addWidget(self.sync_button)
         body.addWidget(self.sync_panel)
-        columns = QHBoxLayout()
+        columns = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        self.sheet_columns = columns
         self.document = self._browser(fit=True)
         columns.addWidget(self.document, 3)
         self.ai_document = self._browser()
@@ -438,7 +423,12 @@ class SongSheetWindow(QMainWindow):
         hint.setWordWrap(True)
         hint.setObjectName("muted")
         body.addWidget(hint)
-        self.setCentralWidget(root)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
+        scroll.setWidget(root)
+        scroll.setStyleSheet("QScrollArea { border: 0; }")
+        self.setCentralWidget(scroll)
         shortcut = QShortcut(QKeySequence(Qt.Key.Key_Space), self)
         shortcut.activated.connect(self.playback_requested)
         for keys, callback in (
@@ -453,6 +443,17 @@ class SongSheetWindow(QMainWindow):
         load.triggered.connect(self._load_lyrics)
         self.menuBar().addMenu("Lyrics").addAction(load)
         self.set_song(result)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if hasattr(self, "sheet_columns"):
+            direction = (
+                QBoxLayout.Direction.TopToBottom
+                if self.width() < 900
+                else QBoxLayout.Direction.LeftToRight
+            )
+            if self.sheet_columns.direction() != direction:
+                self.sheet_columns.setDirection(direction)
 
     def _browser(self, *, fit: bool = False):
         if fit:
@@ -492,28 +493,20 @@ class SongSheetWindow(QMainWindow):
             button.blockSignals(False)
 
     def set_stem_state(self, name: str, enabled: bool) -> None:
-        checkbox = self.stem_checkboxes.get(name)
-        if checkbox is None:
+        button = self.stem_buttons.get(name)
+        if button is None:
             return
-        checkbox.blockSignals(True)
-        checkbox.setChecked(enabled)
-        checkbox.blockSignals(False)
+        self.stem_controls.set_state(name, enabled)
         self._stem_state[name] = enabled
 
     def set_song(self, result: dict):
         song_key = result.get("song_id") or result.get("audio")
         if song_key != self._stem_song_key:
-            self._stem_state = {name: name != "vocals" for name in self.stem_checkboxes}
+            self._stem_state = {name: name != "vocals" for name in self.stem_buttons}
             self._stem_song_key = song_key
         stems = result.get("stems") or {}
-        self.stem_panel.setVisible(bool(stems))
-        self.stem_hint.setText(
-            "Vocals-only split · toggle Vocals / Instrumental"
-            if "instrumental" in stems
-            else "Multi-track stems · Other completes the original mix"
-        )
-        for name, checkbox in self.stem_checkboxes.items():
-            checkbox.setEnabled(name in stems)
+        self.stem_controls.set_stems(stems)
+        for name in self.stem_buttons:
             self.set_stem_state(name, self._stem_state.get(name, name != "vocals"))
         self.result = result
         title = result.get("title", "Song")

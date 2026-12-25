@@ -8,6 +8,7 @@ from PySide6.QtCore import QSettings, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QBoxLayout,
     QFileDialog,
     QGridLayout,
     QHBoxLayout,
@@ -89,7 +90,8 @@ class LibraryPanel(QWidget):
         backup_row.addWidget(self.restore_button)
         backup_row.addStretch(1)
         layout.addLayout(backup_row)
-        content = QHBoxLayout()
+        content = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        self.content_layout = content
         entry = QVBoxLayout()
         hint = QLabel("YouTube links ကို တစ်ကြောင်းတစ်ခု ထည့်ပါ")
         hint.setWordWrap(True)
@@ -163,6 +165,17 @@ class LibraryPanel(QWidget):
             self.restore_button,
         ):
             button.setMinimumHeight(38)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if hasattr(self, "content_layout"):
+            direction = (
+                QBoxLayout.Direction.TopToBottom
+                if self.width() < 850
+                else QBoxLayout.Direction.LeftToRight
+            )
+            if self.content_layout.direction() != direction:
+                self.content_layout.setDirection(direction)
 
     def open_library(self, root: Path) -> bool:
         if self.controller and self.controller.busy:
