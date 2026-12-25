@@ -41,10 +41,27 @@ COLLECT_PACKAGES = (
     "numba",
     "llvmlite",
     "yt_dlp",
+    "torch",
     "torchaudio",
+    "nvidia",
     "openunmix",
     "julius",
     "dora",
+    "uvr6",
+    "onnxruntime",
+    "einops",
+    "beartype",
+    "rotary_embedding_torch",
+    "ml_collections",
+    "onnx",
+    "onnx2pytorch",
+    "natsort",
+    "yaml",
+    "matchering",
+    "samplerate",
+    "soxr",
+    "resampy",
+    "spafe",
 )
 
 
@@ -111,6 +128,22 @@ def prepare_resources(cache: Path) -> Path:
     return resources
 
 
+def prepare_uvr_models(cache: Path) -> Path:
+    models = cache / "resources" / "models" / "uvr"
+    subprocess.run(
+        [
+            sys.executable,
+            str(PROJECT / ".rom_docker" / "prepare_uvr_assets.py"),
+            "--source",
+            str(PROJECT),
+            "--destination",
+            str(models),
+        ],
+        check=True,
+    )
+    return models
+
+
 def ensure_no_user_data(bundle: Path) -> None:
     forbidden_names = {"library.sqlite3", "user_lyrics.json", "lyrics.json", "chords.json"}
     for path in bundle.rglob("*"):
@@ -142,6 +175,7 @@ def build(source: Path, output: Path, cache: Path) -> Path:
     if sys.platform != "win32" or platform.machine().lower() not in ("amd64", "x86_64"):
         raise RuntimeError("Build this target using native 64-bit Windows and Python x64.")
     resources = prepare_resources(cache)
+    uvr_models = prepare_uvr_models(cache)
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="rhythmokie-windows-", dir=output) as temporary:
         work = Path(temporary)
@@ -177,10 +211,26 @@ def build(source: Path, output: Path, cache: Path) -> Path:
         ]
         for name in ("ffmpeg.exe", "ffprobe.exe"):
             args += ["--add-binary", f"{resources / 'bin' / name}{os.pathsep}."]
+        nvidia_licenses = work / "nvidia-licenses"
+        subprocess.run(
+            [
+                sys.executable,
+                str(source / ".rom_docker" / "collect_nvidia_licenses.py"),
+                "--output",
+                str(nvidia_licenses),
+            ],
+            check=True,
+        )
         for path, destination in (
             (resources / "fonts", "rhythmokie/resources/fonts"),
             (resources / "licenses", "rhythmokie/resources/licenses/third-party"),
+            (nvidia_licenses, "rhythmokie/resources/licenses/nvidia"),
             (source / "LICENSE", "rhythmokie/resources/licenses/rhythmokie"),
+            (
+                source / "src/rhythmokie/resources/uvr_models.json",
+                "rhythmokie/resources",
+            ),
+            (uvr_models, "rhythmokie/resources/models/uvr"),
         ):
             args += ["--add-data", f"{path}{os.pathsep}{destination}"]
         for name in COLLECT_PACKAGES:
@@ -212,7 +262,8 @@ def build(source: Path, output: Path, cache: Path) -> Path:
     (bundle / "README-Windows.txt").write_text(
         "Extract this entire ZIP and run Rhythmokie.exe. Keep _internal beside the executable.\n"
         "Your library, downloaded lyrics/chords and song files are stored on your computer.\n"
-        "AI model weights download on first processing; they are not included in this ZIP.\n"
+        "UVR6 XLANCE MSR model weights are included.\n"
+        "Additional models may download when selected.\n"
         "Third-party licenses: _internal/rhythmokie/resources/licenses.\n",
         encoding="utf-8",
     )

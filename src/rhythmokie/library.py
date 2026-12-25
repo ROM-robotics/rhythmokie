@@ -59,10 +59,14 @@ class Library:
                     source TEXT,
                     audio TEXT,
                     metadata TEXT,
+                    folder TEXT,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 )
             """)
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(songs)")}
+            if "folder" not in columns:
+                db.execute("ALTER TABLE songs ADD COLUMN folder TEXT")
 
     @contextmanager
     def connect(self):
@@ -85,10 +89,13 @@ class Library:
             raise ValueError("Song is no longer in this library.")
         return dict(row)
 
-    def enqueue(self, text: str, model: str = "htdemucs", device: str = "auto") -> tuple[int, int]:
+    def enqueue(
+        self, text: str, model: str = "xlance-msr", device: str = "auto"
+    ) -> tuple[int, int]:
+        from rhythmokie.engine.model_ids import UVR_MODELS
         from rhythmokie.engine.separator import MODELS
 
-        if model not in MODELS or device not in ("auto", "cpu", "cuda"):
+        if model not in (*MODELS, *UVR_MODELS) or device not in ("auto", "cpu", "cuda"):
             raise ValueError("Unsupported model or device.")
         videos = []
         for number, line in enumerate(text.splitlines(), 1):
@@ -112,15 +119,26 @@ class Library:
         return count, len(videos) - count
 
     def update(self, song_id: str, **fields) -> None:
-        allowed = {"title", "status", "error", "source", "audio", "metadata", "model", "device"}
+        allowed = {
+            "title",
+            "status",
+            "error",
+            "source",
+            "audio",
+            "metadata",
+            "folder",
+            "model",
+            "device",
+        }
         if not fields or not fields.keys() <= allowed:
             raise ValueError("Unsupported library update.")
         if "status" in fields and fields["status"] not in STATUSES:
             raise ValueError("Unknown queue status.")
         if "model" in fields:
+            from rhythmokie.engine.model_ids import UVR_MODELS
             from rhythmokie.engine.separator import MODELS
 
-            if fields["model"] not in MODELS:
+            if fields["model"] not in (*MODELS, *UVR_MODELS):
                 raise ValueError("Unsupported model.")
         if "device" in fields and fields["device"] not in ("auto", "cpu", "cuda"):
             raise ValueError("Unsupported device.")
@@ -144,6 +162,71 @@ class Library:
     def relative(self, path: Path) -> str:
         return str(path.resolve().relative_to(self.root))
 
+    def song_directory(self, song: dict | str) -> Path:
+        """Folder that keeps every asset of one song (lyrics, chords, audio)."""
+        if isinstance(song, str):
+            song = self.get(song)
+        folder = song.get("folder")
+        if folder:
+            candidate = (self.root / folder).resolve()
+            if candidate.is_relative_to(self.root):
+                return candidate
+        # Backward compatibility for older libraries stored as songs/<youtube-id>.
+        return self.root / "songs" / str(song["id"])
+
+    def assign_title_folder(self, song_id: str, title: str | None = None) -> Path:
+        """Move a song's folder to a per-title name and persist relative paths."""
+        song = self.get(song_id)
+        if song.get("folder"):
+            return self.song_directory(song)
+        current = self.song_directory(song)
+        wanted_title = title or song["title"] or song_id
+        base = (self.root / "songs").resolve()
+        base.mkdir(parents=True, exist_ok=True)
+        from rhythmokie.storage import safe_folder_name
+
+        folder_name = safe_folder_name(wanted_title, fallback=song_id)
+        desired = base / folder_name
+        if desired != current and desired.exists():
+            number = 2
+            while (base / f"{folder_name} ({number})").exists():
+                number += 1
+            desired = base / f"{folder_name} ({number})"
+        changes: dict[str, str] = {}
+        if desired != current:
+            if current.exists():
+                current.rename(desired)
+            else:
+                desired.mkdir(parents=True, exist_ok=True)
+            for field in ("source", "audio", "metadata"):
+                value = song.get(field)
+                if not value:
+                    continue
+                old_path = self.path(value)
+                if old_path.is_relative_to(current):
+                    changes[field] = self.relative(desired / old_path.relative_to(current))
+        else:
+            desired.mkdir(parents=True, exist_ok=True)
+        changes["folder"] = self.relative(desired)
+        self.update(song_id, **changes)
+        return desired
+
+    def export_backup(self, destination: Path) -> Path:
+        from rhythmokie.backup import export_backup
+
+        return export_backup(self, destination)
+
+    def backup(self, destination: Path) -> Path:
+        return self.export_backup(destination)
+
+    def restore_backup(self, archive: Path) -> list[str]:
+        from rhythmokie.backup import restore_backup
+
+        return restore_backup(self, archive)
+
+    def restore(self, archive: Path) -> list[str]:
+        return self.restore_backup(archive)
+
     def recover(self) -> None:
         """Called once by the controller while holding the exclusive queue lock."""
         for song in self.songs():
@@ -165,6 +248,19 @@ class Library:
         song = self.get(song_id)
         if song["status"] != "ready":
             raise ValueError("This song is not ready yet.")
+        if (
+            not song.get("folder")
+            and song.get("title")
+            and song["title"] != song["url"]
+            and self.song_directory(song).is_dir()
+        ):
+            # Older ready songs used songs/<youtube-id>; move them under their
+            # title once so lyrics/chords/audio stay grouped together.
+            try:
+                self.assign_title_folder(song_id, song["title"])
+                song = self.get(song_id)
+            except OSError:
+                pass
         audio, metadata = self.path(song["audio"]), self.path(song["metadata"])
         if not audio.is_file() or not metadata.is_file():
             raise ValueError("Saved files are missing. Retry this song to prepare it again.")
@@ -203,6 +299,7 @@ class Library:
                 raise ValueError("Saved audio is empty. Retry this song.")
         except sf.LibsndfileError as error:
             raise ValueError("Saved audio is damaged. Retry this song.") from error
+        folder = self.song_directory(song)
         result = {
             "action": "analyze",
             "song_id": song_id,
@@ -210,9 +307,9 @@ class Library:
             "audio": str(audio),
             "metadata": str(metadata),
             "analysis": analysis,
-            "folder": str(audio.parent),
+            "folder": str(folder),
             "practice_ready": False,
-            "lyrics_override_path": str(self.root / "songs" / song_id / "user_lyrics.json"),
+            "lyrics_override_path": str(folder / "user_lyrics.json"),
         }
         from rhythmokie.engine.lyrics import empty_lyrics
 
@@ -228,9 +325,9 @@ class Library:
         if practice_file.is_file():
             try:
                 practice = json.loads(practice_file.read_text(encoding="utf-8"))
-                from rhythmokie.engine.practice import MODES, PRACTICE_VERSION
+                from rhythmokie.engine.practice import MODES, SUPPORTED_PRACTICE_VERSIONS
 
-                if practice["version"] != PRACTICE_VERSION:
+                if practice["version"] not in SUPPORTED_PRACTICE_VERSIONS:
                     raise ValueError("Practice files need updating.")
                 tracks = {}
                 for name in MODES:
@@ -238,6 +335,12 @@ class Library:
                     if not target.is_relative_to(metadata.parent) or not target.is_file():
                         raise ValueError("A playback mode is missing.")
                     tracks[name] = str(target)
+                stems = {}
+                for name, relative in practice.get("stems", {}).items():
+                    target = (metadata.parent / relative).resolve()
+                    if not target.is_relative_to(metadata.parent) or not target.is_file():
+                        raise ValueError(f"A {name} stem is missing.")
+                    stems[name] = str(target)
                 lyrics_path = (metadata.parent / practice["lyrics"]).resolve()
                 if not lyrics_path.is_relative_to(metadata.parent):
                     raise ValueError("Invalid lyrics path.")
@@ -247,6 +350,8 @@ class Library:
                 result.update(
                     action="practice",
                     tracks=tracks,
+                    stems=stems,
+                    separation_mode=practice.get("separation_mode", "xlance-msr"),
                     lyrics=lyrics
                     if lyrics.get("status") in ("linked", "imported")
                     else empty_lyrics(),

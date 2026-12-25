@@ -9,8 +9,10 @@ from rhythmokie.engine.analysis import analyze
 from rhythmokie.engine.audio import decode, read_audio
 from rhythmokie.engine.guitar import rhythm_guitar
 from rhythmokie.engine.lyrics import empty_lyrics
+from rhythmokie.engine.model_ids import UVR_MODEL, UVR_VOCALS_MODEL
 
-PRACTICE_VERSION = 1
+PRACTICE_VERSION = 3
+SUPPORTED_PRACTICE_VERSIONS = (1, 2, PRACTICE_VERSION)
 MODES = {
     "vocal_on_rhythm_on": (True, True),
     "vocal_off_rhythm_on": (False, True),
@@ -82,5 +84,98 @@ def prepare_practice(
         "lyrics": lyrics,
         "practice_ready": True,
         "lyrics_path": str(directory / "lyrics.json"),
+        "lyrics_override_path": str(directory / "user_lyrics.json"),
+    }
+
+
+def prepare_uvr_practice(
+    source: Path,
+    directory: Path,
+    device: str,
+    report: Callable[[str], None],
+    *,
+    model: str = UVR_MODEL,
+) -> dict:
+    """Separate UVR6 multi-track or vocals-only stems with matching accompaniment."""
+    from rhythmokie.engine.uvr_separation import separate_instruments
+
+    if model not in (UVR_MODEL, UVR_VOCALS_MODEL):
+        raise ValueError("Unsupported UVR practice model.")
+    vocals_only = model == UVR_VOCALS_MODEL
+    decoded = directory / "original_float.wav"
+    decode(source, decoded)
+    original, rate = read_audio(decoded)
+    report(
+        "Starting UVR6 vocals-only separation…"
+        if vocals_only
+        else "Starting UVR6 multi-track separation…"
+    )
+    extracted = separate_instruments(
+        source,
+        directory,
+        report,
+        device=device,
+        target_stems=("vocals",) if vocals_only else None,
+    )
+    separated = {}
+    for name, path in extracted.items():
+        audio, stem_rate = read_audio(path)
+        if stem_rate != rate or audio.shape != original.shape:
+            raise ValueError(f"UVR6 {name} track does not match the source audio length.")
+        separated[name] = audio
+
+    residual = original.copy()
+    for audio in separated.values():
+        residual -= audio
+    remainder_name = "instrumental" if vocals_only else "other"
+    residual_path = directory / f"stem_{remainder_name}.wav"
+    sf.write(residual_path, residual, rate, subtype="FLOAT")
+    separated[remainder_name] = residual
+    extracted[remainder_name] = residual_path
+
+    rhythm = residual if vocals_only else separated["guitar"]
+    report(
+        "Rendering Vocal / Instrumental play modes…"
+        if vocals_only
+        else "Rendering Vocal / Rhythm play modes…"
+    )
+    tracks = export_modes(
+        original,
+        separated["vocals"],
+        rhythm,
+        directory,
+        rate,
+    )
+    audio_path = Path(tracks["vocal_off_rhythm_on"])
+    report("Estimating key, BPM and chord timeline…")
+    analysis = analyze(audio_path).to_dict()
+    metadata = directory / "chords.json"
+    metadata.write_text(json.dumps(analysis, indent=2, ensure_ascii=False), encoding="utf-8")
+    lyrics = empty_lyrics()
+    lyrics_path = directory / "lyrics.json"
+    lyrics_path.write_text(json.dumps(lyrics, indent=2, ensure_ascii=False), encoding="utf-8")
+    practice = {
+        "version": PRACTICE_VERSION,
+        "tracks": {name: Path(path).name for name, path in tracks.items()},
+        "stems": {name: Path(path).name for name, path in extracted.items()},
+        "lyrics": lyrics_path.name,
+        "separation": "UVR6 XLANCE MSR",
+        "separation_mode": model,
+    }
+    (directory / "practice.json").write_text(json.dumps(practice, indent=2), encoding="utf-8")
+    decoded.unlink(missing_ok=True)
+    return {
+        "action": "practice",
+        "title": source.stem,
+        "audio": str(audio_path),
+        "folder": str(directory),
+        "metadata": str(metadata),
+        "analysis": analysis,
+        "tracks": tracks,
+        "stems": {name: str(path) for name, path in extracted.items()},
+        "lyrics": lyrics,
+        "practice_ready": True,
+        "separation_mode": model,
+        "lyrics_path": str(lyrics_path),
         "lyrics_override_path": str(directory / "user_lyrics.json"),
     }

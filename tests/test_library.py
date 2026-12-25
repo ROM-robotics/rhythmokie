@@ -50,6 +50,15 @@ def test_deduplicate_and_persist_list(tmp_path):
     reopened = Library(tmp_path)
     assert [song["id"] for song in reopened.songs()] == ["aaaaaaaaaaa", "bbbbbbbbbbb"]
     assert all(song["status"] == "queued" for song in reopened.songs())
+    assert all(song["model"] == "xlance-msr" for song in reopened.songs())
+
+
+def test_vocals_only_model_can_be_queued_and_persisted(tmp_path):
+    library = Library(tmp_path)
+    assert library.enqueue(URL, model="xlance-msr-vocals") == (1, 0)
+    assert library.get("aaaaaaaaaaa")["model"] == "xlance-msr-vocals"
+    library.update("aaaaaaaaaaa", model="xlance-msr")
+    assert library.get("aaaaaaaaaaa")["model"] == "xlance-msr"
 
 
 def test_invalid_list_is_atomic(tmp_path):

@@ -66,9 +66,9 @@ APPIMAGE_EXTRACT_AND_RUN=1 ./build/Rhythmokie-x86_64.AppImage
 ```
 
 User ရဲ့ lyrics/chords၊ song library နဲ့ downloaded songs တွေကို **image/AppImage ထဲ
-မထည့်ပါ**။ အဲဒီ data တွေက user computer ပေါ်မှာပဲ သိမ်းပါတယ်။ Builder image ထဲမှာ AI model
-weights ပါပေမယ့် ထွက်လာတဲ့ AppImage ထဲ model weights ကို မကူးထည့်ပါ။ AppImage သုံးတဲ့
-စက်မှာ AI weights ကို ပထမ processing အချိန် download လုပ်ပါတယ်။
+မထည့်ပါ**။ အဲဒီ data တွေက user computer ပေါ်မှာပဲ သိမ်းပါတယ်။ UVR6 XLANCE MSR model weights
+နဲ့ လိုင်စင် notices တွေကတော့ builder image မှတစ်ဆင့် AppImage ထဲပါဝင်ပါတယ်။ ဒါကြောင့်
+packaged app မှာ model weights ကို ပထမ run အချိန် ထပ် download လုပ်စရာမလိုပါ။
 
 Build script က source dependency/model inputs နဲ့ image manifest မကိုက်ရင် image ပြန် build
 လုပ်ဖို့ ပြောပြီး packaging မစခင် ရပ်ပါမယ်။ UI/source သီးသန့်ပြောင်းတာကတော့ source mount

@@ -1,21 +1,29 @@
-"""Check installed runtime modules and load every cached AI model locally."""
+"""Check runtime modules and the bundled, license-cleared UVR model set."""
 
 import argparse
+import hashlib
 import importlib
 import importlib.metadata
 import json
 import os
 from pathlib import Path
-from unittest.mock import patch
+
+
+def file_digest(path: Path) -> str:
+    value = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            value.update(block)
+    return value.hexdigest()
 
 
 def check(source: Path, models: Path) -> None:
-    catalog = json.loads((source / ".rom_docker/models.json").read_text())
-    cached = json.loads((models / "catalog.json").read_text())
+    catalog = json.loads(
+        (source / "src/rhythmokie/resources/uvr_models.json").read_text(encoding="utf-8")
+    )
+    cached = json.loads((models / "catalog.json").read_text(encoding="utf-8"))
     if cached != catalog:
-        raise RuntimeError("Cached models do not match the image model catalog.")
-    os.environ["TORCH_HOME"] = str(models / "torch")
-    os.environ["HF_HUB_OFFLINE"] = "1"
+        raise RuntimeError("Cached UVR models do not match the application catalog.")
     os.environ["QT_QPA_PLATFORM"] = "offscreen"
     for name in (
         "numpy",
@@ -24,41 +32,62 @@ def check(source: Path, models: Path) -> None:
         "yt_dlp",
         "torch",
         "torchaudio",
-        "demucs",
-        "faster_whisper",
+        "uvr6",
+        "onnxruntime",
         "PyInstaller",
         "rhythmokie",
     ):
         importlib.import_module(name)
     import torch
-    from demucs.pretrained import get_model
-    from faster_whisper import WhisperModel
+
+    if not torch.version.cuda:
+        raise RuntimeError("The builder must include CUDA-enabled PyTorch for GPU auto-detection.")
+    torch.zeros(1).add_(1)
+
+    uvr_root = models / "uvr"
+    for item in catalog["models"]:
+        path = uvr_root / "MDX_Net_Models" / item["file"]
+        if not path.is_file() or file_digest(path) != item["sha256"]:
+            raise RuntimeError(f"Missing or damaged UVR model: {item['file']}")
+    for name, key in (
+        ("XLANCE-MSR-LICENSE.txt", "license_sha256"),
+        ("UVR6-LICENSE.txt", "uvr_license_sha256"),
+        ("UVR6-THIRD-PARTY-NOTICES.md", "uvr_notices_sha256"),
+    ):
+        path = uvr_root / name
+        if not path.is_file() or file_digest(path) != catalog[key]:
+            raise RuntimeError(f"Missing or damaged model license notice: {name}")
+
+    from uvr6.constants import MDX_ARCH_TYPE
+    from uvr6.models.metadata import MetadataTables
+    from uvr6.models.registry import ModelRegistry
+    from uvr6.paths import AppPaths
+
+    paths = AppPaths(
+        base_dir=Path(importlib.import_module("uvr6").__file__).resolve().parent.parent,
+        user_data_dir=models / ".uvr-check",
+        models_dir=uvr_root,
+    )
+    registry = ModelRegistry(paths)
+    metadata = MetadataTables(paths)
+    registered = {model.path.name: model for model in registry.models(MDX_ARCH_TYPE)}
+    for item in catalog["models"]:
+        model = registered.get(item["file"])
+        if model is None:
+            raise RuntimeError(f"UVR6 did not recognize model {item['file']}")
+        if not metadata.lookup(MDX_ARCH_TYPE, registry.hash_of(model.path)):
+            raise RuntimeError(f"UVR6 has no settings for model {item['file']}")
+
     from PySide6.QtWidgets import QApplication, QWidget
 
-    # Torch's pretrained loader otherwise attempts a download for a missing checkpoint.
-    with patch("torch.hub.download_url_to_file", side_effect=RuntimeError("Missing cached model")):
-        for name in catalog["demucs"]:
-            model = get_model(name)
-            del model
-        module_name, function_name = catalog["guitar_role"].rsplit(".", 1)
-        model = getattr(importlib.import_module(module_name), function_name)(
-            torch, Path(torch.hub.get_dir()) / "checkpoints"
-        )
-        del model
-    model = WhisperModel(
-        str(models / catalog["whisper"]["directory"]),
-        device="cpu",
-        compute_type="int8",
-        local_files_only=True,
-    )
-    del model
     app = QApplication.instance() or QApplication([])
     widget = QWidget()
     widget.ensurePolished()
     widget.close()
     app.processEvents()
-    print("Runtime imports, Qt and all cached AI models loaded locally.")
-    for name in ("torch", "torchaudio", "demucs", "faster-whisper", "ctranslate2", "PySide6"):
+    print("Runtime imports, Qt, UVR model files and license notices validated locally.")
+    print(f"torch CUDA runtime={torch.version.cuda}; CUDA available={torch.cuda.is_available()}")
+    for name in ("torch", "torchaudio", "uvr6", "onnxruntime", "PySide6"):
         print(f"{name}=={importlib.metadata.version(name)}")
 
 

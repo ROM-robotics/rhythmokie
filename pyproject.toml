@@ -7,17 +7,19 @@ name = "rhythmokie"
 version = "0.1.0"
 description = "Local desktop vocal remover and music practice studio"
 readme = "README.md"
-requires-python = ">=3.10,<3.13"
+requires-python = ">=3.11,<3.13"
 dependencies = [
   "PySide6>=6.7,<7",
   "numpy>=1.26,<3",
   "soundfile>=0.12,<0.14",
   "librosa>=0.10.2,<0.12",
   "yt-dlp>=2025.11.12",
+  "onnxruntime>=1.17",
+  "uvr6 @ https://codeload.github.com/Anjok07/ultimatevocalremovergui/tar.gz/d086c9dc388dc563a7555ce1f46a1dbefa44c3d7#sha256=6abdaca646e3df8513d1afb2a6f1e5de4df0ec92abb20e00e036c0db465d8e5c",
 ]
 
 [project.optional-dependencies]
-separation = ["demucs==4.0.1", "torch==2.5.1", "torchaudio==2.5.1"]
+separation = ["demucs==4.0.1", "torch==2.9.1", "torchaudio==2.9.1"]
 speech = ["faster-whisper==1.2.1"]
 dev = ["pytest>=8,<10", "ruff>=0.9,<1"]
 
@@ -26,6 +28,9 @@ rhythmokie = "rhythmokie.__main__:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+rhythmokie = ["resources/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

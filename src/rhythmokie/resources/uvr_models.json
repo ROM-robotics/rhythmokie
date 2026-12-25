@@ -1,0 +1,78 @@
+{
+  "repository": "chenxie95/xlance-msr-ckpt",
+  "revision": "c275b1fda995b98fc061ce571327f91b2ca666a2",
+  "uvr_repository": "Anjok07/ultimatevocalremovergui",
+  "uvr_revision": "d086c9dc388dc563a7555ce1f46a1dbefa44c3d7",
+  "uvr_license_sha256": "4da4e6506f8c8ddfbf016ec647b7d7d4d717b9207d6fa787a3e9fc36d5eb7510",
+  "uvr_notices_sha256": "c23ee367404166201e4eee101e034a70fc14e53c52935330965bcd5d31f9e66c",
+  "author": "XLANCE Lab (Yongyi Zang)",
+  "license": "MIT",
+  "license_url": "https://huggingface.co/spaces/chenxie95/xlance-msr/blob/main/LICENSE",
+  "license_sha256": "6af3eda47faa057340b901beca436d53230e6a9e12f8cc9e0acbe2a02a17e5b1",
+  "models": [
+    {
+      "stem": "vocals",
+      "display_name": "Roformer Model: xlance MSR Vocals | (by XLANCE Lab)",
+      "file": "xlance_vox_mss.ckpt",
+      "source_file": "vox_mss.pth",
+      "size": 204409973,
+      "sha256": "16ffd0f3ba42bc44e6d4a2d597a433b0c8ea4416b9bb77db6bbd89c3836534f6"
+    },
+    {
+      "stem": "guitar",
+      "display_name": "Roformer Model: xlance MSR Guitar | (by XLANCE Lab)",
+      "file": "xlance_gtr_mss.ckpt",
+      "source_file": "gtr_mss.pth",
+      "size": 204409973,
+      "sha256": "813a92bd210e1fc7412d658c777e3676b4991e33499437ea2f830d7b58af2684"
+    },
+    {
+      "stem": "keys",
+      "display_name": "Roformer Model: xlance MSR Keys | (by XLANCE Lab)",
+      "file": "xlance_key_mss.ckpt",
+      "source_file": "key_mss.pth",
+      "size": 204409973,
+      "sha256": "09ec2bcde2f2cbc0001ef444c4854562bdebd8cf62e34d09311da8fc594090a3"
+    },
+    {
+      "stem": "synthesizer",
+      "display_name": "Roformer Model: xlance MSR Synthesizer | (by XLANCE Lab)",
+      "file": "xlance_syn_mss.ckpt",
+      "source_file": "syn_mss.pth",
+      "size": 204409973,
+      "sha256": "e747867f1d0696760e4f5e83f259c1a022af20214a7f66fbef0d4f5df81a21bd"
+    },
+    {
+      "stem": "bass",
+      "display_name": "Roformer Model: xlance MSR Bass | (by XLANCE Lab)",
+      "file": "xlance_bass_mss.ckpt",
+      "source_file": "bass_mss.pth",
+      "size": 204411168,
+      "sha256": "c409465e3dccfd83fa34e6a807dbdae2f4f1db24f2f85a0fdc146b6fa828afff"
+    },
+    {
+      "stem": "drums",
+      "display_name": "Roformer Model: xlance MSR Drums | (by XLANCE Lab)",
+      "file": "xlance_drums_mss.ckpt",
+      "source_file": "drums_mss.pth",
+      "size": 204411851,
+      "sha256": "70c01700b7b8ea82555d170d6c3e3e3a1c370b3dedd449e987f5ad5041731171"
+    },
+    {
+      "stem": "percussion",
+      "display_name": "Roformer Model: xlance MSR Percussion | (by XLANCE Lab)",
+      "file": "xlance_perc_mss.ckpt",
+      "source_file": "perc_mss.pth",
+      "size": 204411168,
+      "sha256": "12ee577a155221cea86fe190a27409d3f67400fed4f18c5e0bfc31780ec77671"
+    },
+    {
+      "stem": "orchestra",
+      "display_name": "Roformer Model: xlance MSR Orchestra | (by XLANCE Lab)",
+      "file": "xlance_orch_mss.ckpt",
+      "source_file": "orch_mss.pth",
+      "size": 204411168,
+      "sha256": "9093c7f649614e50fd6901b80fae28d4082e846e172c1f340de64c533ceaaf4d"
+    }
+  ]
+}

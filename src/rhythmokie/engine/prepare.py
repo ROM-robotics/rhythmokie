@@ -1,9 +1,42 @@
+import shutil
 from pathlib import Path
 from typing import Callable
 
 from rhythmokie.engine.pipeline import run
 from rhythmokie.engine.youtube import download_audio
 from rhythmokie.library import Library
+
+
+def _flatten_song_folder(result: dict, directory: Path) -> dict:
+    """Move the pipeline's job export directly into the song's title folder."""
+    job_folder = Path(result.get("folder", ""))
+    if job_folder.resolve() == directory.resolve() or not job_folder.is_dir():
+        return result
+    for item in list(job_folder.iterdir()):
+        target = directory / item.name
+        if target.exists():
+            if target.is_dir():
+                shutil.rmtree(target)
+            else:
+                target.unlink()
+        item.replace(target)
+    job_folder.rmdir()
+    result["audio"] = str(directory / Path(result["audio"]).name)
+    result["metadata"] = str(directory / Path(result["metadata"]).name)
+    result["folder"] = str(directory)
+    if result.get("tracks"):
+        result["tracks"] = {
+            name: str(directory / Path(path).name) for name, path in result["tracks"].items()
+        }
+    if result.get("stems"):
+        result["stems"] = {
+            name: str(directory / Path(path).name) for name, path in result["stems"].items()
+        }
+    if result.get("lyrics_path"):
+        result["lyrics_path"] = str(directory / Path(result["lyrics_path"]).name)
+    if result.get("lyrics_override_path"):
+        result["lyrics_override_path"] = str(directory / "user_lyrics.json")
+    return result
 
 
 def prepare_song(root: Path, song_id: str, report: Callable[[str], None]) -> dict:
@@ -13,7 +46,7 @@ def prepare_song(root: Path, song_id: str, report: Callable[[str], None]) -> dic
         result = library.ready_result(song_id)
         if result.get("practice_ready"):
             return result
-    directory = library.root / "songs" / song_id
+    directory = library.song_directory(song_id)
     directory.mkdir(parents=True, exist_ok=True)
     try:
         source = library.path(song["source"]) if song["source"] else None
@@ -21,6 +54,12 @@ def prepare_song(root: Path, song_id: str, report: Callable[[str], None]) -> dic
             library.update(song_id, status="downloading", error="")
             source, title = download_audio(song["url"], directory, report)
             library.update(song_id, title=title, source=library.relative(source))
+            if not song.get("folder") and title and title != song["url"]:
+                directory = library.assign_title_folder(song_id, title)
+                source = library.path(library.get(song_id)["source"])
+        elif not song.get("folder") and song.get("title") and song["title"] != song["url"]:
+            directory = library.assign_title_folder(song_id, song["title"])
+            source = library.path(library.get(song_id)["source"])
         library.update(song_id, status="separating", error="")
 
         stage = "separating"
@@ -44,6 +83,7 @@ def prepare_song(root: Path, song_id: str, report: Callable[[str], None]) -> dic
             device=song["device"],
             report=progress,
         )
+        result = _flatten_song_folder(result, directory)
         library.update(
             song_id,
             status="ready",

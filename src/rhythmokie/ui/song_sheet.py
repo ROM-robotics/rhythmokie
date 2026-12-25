@@ -1,17 +1,19 @@
 import html
 from bisect import bisect_right
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QColor, QKeySequence, QShortcut, QTextCursor
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QFileDialog,
     QFrame,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QMainWindow,
     QMessageBox,
+    QPinchGesture,
     QPushButton,
     QTextBrowser,
     QTextEdit,
@@ -24,6 +26,234 @@ from rhythmokie.engine.sheet_alignment import sheet_rows as sheet_rows
 from rhythmokie.engine.sheet_alignment import sheet_timeline
 from rhythmokie.ui.chord_display import AnimatedChord
 from rhythmokie.ui.theme import COLORS, ProfileBackground, apply_theme
+
+
+class FitLyricsView(QTextBrowser):
+    """Show the whole sheet without scrolling; zoom activates scroll mode.
+
+    The view starts in fit-to-view mode: the font shrinks until the complete
+    lyrics fit in the visible area and wheel scrolling is disabled, keeping the
+    page still during playback. Ctrl+wheel, pinch or the zoom controls switch
+    to a zoomed, scrollable mode.
+    """
+
+    MIN_FONT_PX = 1
+    MAX_ZOOM = 4.0
+    zoom_changed = Signal(float, bool)
+
+    def __init__(self, base_font_px: int = 19, padding: int = 14, parent=None):
+        super().__init__(parent)
+        self._base_font_px = base_font_px
+        self._padding = padding
+        self._fit_font_px = base_font_px
+        self._zoom_factor = 1.0
+        self._fit_mode = True
+        self._adjusting = False
+        self._widget_pixel_size = 0
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setOpenLinks(False)
+        self.document().setDocumentMargin(0)
+        self.setAttribute(Qt.WidgetAttribute.WA_AcceptTouchEvents, True)
+        self.grabGesture(Qt.GestureType.PinchGesture)
+        self._set_pixel_size(base_font_px)
+
+    @property
+    def fit_mode(self) -> bool:
+        return self._fit_mode
+
+    @property
+    def zoom_factor(self) -> float:
+        return self._zoom_factor
+
+    @property
+    def fit_font_pixel_size(self) -> int:
+        return self._fit_font_px
+
+    def setHtml(self, html_content: str) -> None:
+        super().setHtml(html_content)
+        self.fit_to_view()
+
+    def _set_pixel_size(self, pixel_size: int, *, widget: bool = True) -> None:
+        pixel_size = max(self.MIN_FONT_PX, int(pixel_size))
+        document = self.document()
+        font = document.defaultFont()
+        if font.pixelSize() != pixel_size:
+            font.setPixelSize(pixel_size)
+            document.setDefaultFont(font)
+        if widget and self._widget_pixel_size != pixel_size:
+            self._widget_pixel_size = pixel_size
+            # The app-wide stylesheet sets a font size on QWidget; this inline
+            # rule keeps the fitted document font from being reset to 14 px.
+            self.setStyleSheet(f"font-size: {pixel_size}px; padding: {self._padding}px;")
+
+    def _fits(self, pixel_size: int, width: int, height: int) -> bool:
+        self._set_pixel_size(pixel_size, widget=False)
+        document = self.document()
+        document.setTextWidth(width)
+        size = document.documentLayout().documentSize()
+        return size.width() <= width + 1 and size.height() <= height + 1
+
+    def _compute_fit_font(self) -> int:
+        width = self.viewport().width()
+        height = self.viewport().height()
+        if width < 20 or height < 20:
+            return self._base_font_px
+        low = self.MIN_FONT_PX
+        high = max(low, self._base_font_px)
+        if self._fits(high, width, height):
+            return high
+        if not self._fits(low, width, height):
+            return low
+        while low < high:
+            middle = (low + high + 1) // 2
+            if self._fits(middle, width, height):
+                low = middle
+            else:
+                high = middle - 1
+        return low
+
+    def _apply_state(self) -> None:
+        if self._adjusting:
+            return
+        try:
+            self._adjusting = True
+            if self._fit_mode:
+                self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+                self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+                self._set_pixel_size(self._fit_font_px)
+                self.verticalScrollBar().setValue(0)
+                self.horizontalScrollBar().setValue(0)
+            else:
+                self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+                self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+                pixel_size = round(self._fit_font_px * self._zoom_factor)
+                self._set_pixel_size(pixel_size)
+        finally:
+            self._adjusting = False
+        self.zoom_changed.emit(self._zoom_factor, self._fit_mode)
+
+    def recalculate(self) -> None:
+        if self._adjusting:
+            return
+        try:
+            self._adjusting = True
+            if self._fit_mode:
+                self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+                self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            self._fit_font_px = self._compute_fit_font()
+        finally:
+            self._adjusting = False
+        self._apply_state()
+
+    def fit_to_view(self) -> None:
+        try:
+            self._adjusting = True
+            self._fit_mode = True
+            self._zoom_factor = 1.0
+            self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            self._fit_font_px = self._compute_fit_font()
+        finally:
+            self._adjusting = False
+        self._apply_state()
+
+    def set_zoom(self, factor: float) -> None:
+        factor = max(1.0, min(self.MAX_ZOOM, float(factor)))
+        if factor <= 1.0001:
+            self.fit_to_view()
+            return
+        self._fit_mode = False
+        self._zoom_factor = factor
+        if self._fit_font_px <= 0:
+            self._fit_font_px = self._base_font_px
+        self._apply_state()
+
+    def zoom_in(self) -> None:
+        self.set_zoom(self._zoom_factor * 1.1)
+
+    def zoom_out(self) -> None:
+        self.set_zoom(self._zoom_factor / 1.1)
+
+    def reset_zoom(self) -> None:
+        self.fit_to_view()
+
+    def scrollToAnchor(self, name: str) -> None:
+        # The fitted page must stay still; scrolling is available only after zooming.
+        if self._fit_mode:
+            return
+        super().scrollToAnchor(name)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self.recalculate()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        QTimer.singleShot(0, self.recalculate)
+
+    def wheelEvent(self, event) -> None:
+        if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            delta = event.angleDelta().y() or event.pixelDelta().y()
+            if delta:
+                self.set_zoom(self._zoom_factor * (1.1 if delta > 0 else 1 / 1.1))
+            event.accept()
+            return
+        if self._fit_mode:
+            event.accept()
+            return
+        super().wheelEvent(event)
+
+    def keyPressEvent(self, event) -> None:
+        if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            key = event.key()
+            if key in (Qt.Key.Key_Plus, Qt.Key.Key_Equal):
+                self.zoom_in()
+                event.accept()
+                return
+            if key == Qt.Key.Key_Minus:
+                self.zoom_out()
+                event.accept()
+                return
+            if key == Qt.Key.Key_0:
+                self.reset_zoom()
+                event.accept()
+                return
+        if self._fit_mode and event.key() in (
+            Qt.Key.Key_Up,
+            Qt.Key.Key_Down,
+            Qt.Key.Key_Left,
+            Qt.Key.Key_Right,
+            Qt.Key.Key_PageUp,
+            Qt.Key.Key_PageDown,
+            Qt.Key.Key_Home,
+            Qt.Key.Key_End,
+        ):
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    def event(self, event) -> bool:
+        if event.type() == QEvent.Type.NativeGesture:
+            if event.gestureType() == Qt.NativeGestureType.ZoomNativeGesture:
+                value = getattr(event, "value", lambda: 0.0)()
+                self.set_zoom(self._zoom_factor * max(0.5, 1.0 + value))
+                event.accept()
+                return True
+        if event.type() == QEvent.Type.Gesture:
+            pinch = event.gesture(Qt.GestureType.PinchGesture)
+            if isinstance(pinch, QPinchGesture):
+                if pinch.state() == Qt.GestureState.GestureStarted:
+                    self._pinch_zoom = self._zoom_factor
+                previous = pinch.lastScaleFactor() or 1.0
+                current = pinch.scaleFactor() or 1.0
+                if previous > 0:
+                    target = getattr(self, "_pinch_zoom", self._zoom_factor) * (current / previous)
+                    self.set_zoom(target)
+                    self._pinch_zoom = self._zoom_factor
+                event.accept(pinch)
+                return True
+        return super().event(event)
 
 
 def clock(seconds: float) -> str:
@@ -66,6 +296,7 @@ class SongSheetWindow(QMainWindow):
     closed = Signal()
     vocal_requested = Signal(bool)
     rhythm_requested = Signal(bool)
+    stem_requested = Signal(str, bool)
 
     def __init__(self, result: dict, parent=None):
         super().__init__(parent, Qt.WindowType.Window)
@@ -97,6 +328,38 @@ class SongSheetWindow(QMainWindow):
         for button in (self.vocal_button, self.rhythm_button, self.play_button, self.stop_button):
             controls.addWidget(button)
         layout.addLayout(controls)
+        self.stem_panel = QWidget()
+        stem_layout = QGridLayout(self.stem_panel)
+        stem_layout.setContentsMargins(0, 0, 0, 0)
+        self.stem_hint = QLabel("AI track stems · toggle parts during playback")
+        self.stem_hint.setObjectName("muted")
+        stem_layout.addWidget(self.stem_hint, 0, 0, 1, 4)
+        self.stem_checkboxes: dict[str, QCheckBox] = {}
+        self._stem_state: dict[str, bool] = {}
+        self._stem_song_key = None
+        for index, (key, label) in enumerate(
+            (
+                ("vocals", "Vocals"),
+                ("guitar", "Guitar"),
+                ("keys", "Keys"),
+                ("synthesizer", "Synth"),
+                ("bass", "Bass"),
+                ("drums", "Drums"),
+                ("percussion", "Percussion"),
+                ("orchestra", "Orchestra"),
+                ("other", "Other"),
+                ("instrumental", "Instrumental"),
+            )
+        ):
+            checkbox = QCheckBox(label)
+            checkbox.setToolTip(f"Play the {label.lower()} stem")
+            checkbox.toggled.connect(
+                lambda checked, name=key: self.stem_requested.emit(name, checked)
+            )
+            self.stem_checkboxes[key] = checkbox
+            stem_layout.addWidget(checkbox, 1 + index // 4, index % 4)
+        self.stem_panel.setVisible(False)
+        layout.addWidget(self.stem_panel)
         card = QFrame()
         card.setObjectName("card")
         body = QVBoxLayout(card)
@@ -138,36 +401,84 @@ class SongSheetWindow(QMainWindow):
         sync_row.addWidget(self.sync_button)
         body.addWidget(self.sync_panel)
         columns = QHBoxLayout()
-        self.document = self._browser()
-        self.document.setStyleSheet("font-size: 19px; padding: 14px;")
+        self.document = self._browser(fit=True)
         columns.addWidget(self.document, 3)
         self.ai_document = self._browser()
         self.ai_document.setStyleSheet("font-size: 17px; padding: 12px;")
         columns.addWidget(self.ai_document, 1)
         body.addLayout(columns, 1)
+        footer = QHBoxLayout()
         self.follow = QCheckBox("Follow playback · လက်ရှိစာကြောင်းနောက် လိုက်ရန်")
         self.follow.setChecked(True)
-        body.addWidget(self.follow)
-        hint = QLabel("Space: Play/Pause · အချိန်/chord ကိုနှိပ်ပြီး သီချင်းရှေ့နောက် ရွှေ့နိုင်ပါတယ်")
+        footer.addWidget(self.follow, 1)
+        self.zoom_out_button = QPushButton("−")
+        self.zoom_out_button.setToolTip("Zoom out · Ctrl+-")
+        self.zoom_out_button.clicked.connect(self.zoom_out)
+        self.fit_button = QPushButton("Fit")
+        self.fit_button.setToolTip("Fit all lyrics in the window · Ctrl+0")
+        self.fit_button.clicked.connect(self.fit_lyrics)
+        self.zoom_in_button = QPushButton("+")
+        self.zoom_in_button.setToolTip("Zoom in · Ctrl++ / Ctrl+wheel / pinch")
+        self.zoom_in_button.clicked.connect(self.zoom_in)
+        self.zoom_label = QLabel("Fit")
+        self.zoom_label.setObjectName("muted")
+        for widget in (
+            self.zoom_out_button,
+            self.fit_button,
+            self.zoom_in_button,
+            self.zoom_label,
+        ):
+            footer.addWidget(widget)
+        body.addLayout(footer)
+        self.document.zoom_changed.connect(self._zoom_changed)
+        hint = QLabel(
+            "Space: Play/Pause · အချိန်/chord ကို နှိပ်ပြီး သီချင်းရှေ့နောက် ရွှေ့နိုင်ပါတယ် · "
+            "Ctrl+wheel / pinch နဲ့ zoom ဆွဲမှ scroll လုပ်ပြီး ကြည့်နိုင်ပါတယ်"
+        )
         hint.setWordWrap(True)
         hint.setObjectName("muted")
         body.addWidget(hint)
         self.setCentralWidget(root)
         shortcut = QShortcut(QKeySequence(Qt.Key.Key_Space), self)
         shortcut.activated.connect(self.playback_requested)
+        for keys, callback in (
+            ("Ctrl+Plus", self.zoom_in),
+            ("Ctrl+=", self.zoom_in),
+            ("Ctrl+-", self.zoom_out),
+            ("Ctrl+0", self.fit_lyrics),
+        ):
+            zoom_shortcut = QShortcut(QKeySequence(keys), self)
+            zoom_shortcut.activated.connect(callback)
         load = QAction("Load lyrics (.txt / .lrc)…", self)
         load.triggered.connect(self._load_lyrics)
         self.menuBar().addMenu("Lyrics").addAction(load)
         self.set_song(result)
 
-    def _browser(self):
-        browser = QTextBrowser()
-        browser.document().setDefaultStyleSheet(
-            f"a {{color: {COLORS['indicator_active']}; text-decoration: none;}}"
-        )
+    def _browser(self, *, fit: bool = False):
+        if fit:
+            browser = FitLyricsView(base_font_px=19, padding=14)
+        else:
+            browser = QTextBrowser()
+        style = f"a {{color: {COLORS['indicator_active']}; text-decoration: none;}}"
+        if fit:
+            # Tight spacing lets long web sheets fit completely without scrolling.
+            style += " p { margin: 0; } table { margin: 0; } td { padding: 0px 3px 0px 0px; }"
+        browser.document().setDefaultStyleSheet(style)
         browser.setOpenLinks(False)
         browser.anchorClicked.connect(self._seek)
         return browser
+
+    def _zoom_changed(self, factor: float, fit_mode: bool) -> None:
+        self.zoom_label.setText("Fit" if fit_mode else f"{round(factor * 100)}%")
+
+    def zoom_in(self) -> None:
+        self.document.zoom_in()
+
+    def zoom_out(self) -> None:
+        self.document.zoom_out()
+
+    def fit_lyrics(self) -> None:
+        self.document.fit_to_view()
 
     def set_mix_state(self, vocal: bool, rhythm: bool, can_vocal: bool, can_rhythm: bool):
         for button, value, available, label in (
@@ -180,13 +491,39 @@ class SongSheetWindow(QMainWindow):
             button.setEnabled(available)
             button.blockSignals(False)
 
+    def set_stem_state(self, name: str, enabled: bool) -> None:
+        checkbox = self.stem_checkboxes.get(name)
+        if checkbox is None:
+            return
+        checkbox.blockSignals(True)
+        checkbox.setChecked(enabled)
+        checkbox.blockSignals(False)
+        self._stem_state[name] = enabled
+
     def set_song(self, result: dict):
+        song_key = result.get("song_id") or result.get("audio")
+        if song_key != self._stem_song_key:
+            self._stem_state = {name: name != "vocals" for name in self.stem_checkboxes}
+            self._stem_song_key = song_key
+        stems = result.get("stems") or {}
+        self.stem_panel.setVisible(bool(stems))
+        self.stem_hint.setText(
+            "Vocals-only split · toggle Vocals / Instrumental"
+            if "instrumental" in stems
+            else "Multi-track stems · Other completes the original mix"
+        )
+        for name, checkbox in self.stem_checkboxes.items():
+            checkbox.setEnabled(name in stems)
+            self.set_stem_state(name, self._stem_state.get(name, name != "vocals"))
         self.result = result
         title = result.get("title", "Song")
         self.setWindowTitle(f"{title} — Chords & Lyrics")
         self.title.setText(title)
         analysis = result.get("analysis", {})
         lyrics = result.get("lyrics", {})
+        if lyrics.get("status") == "linked":
+            # Web sheets are shown still and fitted; user can opt in to follow later.
+            self.follow.setChecked(False)
         self.rows, self.events, timing = sheet_timeline(analysis, lyrics)
         self._starts = [line["start"] for line in self.rows]
         self._event_starts = [event["start"] for event in self.events]
@@ -212,8 +549,7 @@ class SongSheetWindow(QMainWindow):
         for index, line in enumerate(self.rows):
             self.line_select.addItem(f"{index + 1}. {line['text'][:60]}" or f"Line {index + 1}")
             timestamp = (
-                f'<p><a name="row-{index}" href="seek:{line["start"]}">'
-                f"{clock(line['start'])}</a></p>"
+                f'<a name="row-{index}" href="seek:{line["start"]}">{clock(line["start"])}</a>'
             )
             line_events = [
                 (number, event)
@@ -222,7 +558,7 @@ class SongSheetWindow(QMainWindow):
             ]
             if not line_events:
                 text = html.escape(line["text"]) or "&nbsp;"
-                paragraphs.append(timestamp + f"<p>{text}</p>")
+                paragraphs.append(f"<p>{timestamp} {text}</p>")
                 continue
             cells = []
             if line_events[0][1]["offset"]:
@@ -241,9 +577,10 @@ class SongSheetWindow(QMainWindow):
                 )
                 cells.append((chord, text))
             table = '<table cellspacing="0" cellpadding="3"><tr>'
+            table += f'<td rowspan="2">{timestamp}</td>'
             table += "".join(f"<td>{chord}</td>" for chord, _ in cells) + "</tr><tr>"
             table += "".join(f"<td>{text}</td>" for _, text in cells) + "</tr></table>"
-            paragraphs.append(timestamp + table)
+            paragraphs.append(table)
         self.document.setHtml("<html><body>" + "".join(paragraphs) + "</body></html>")
         self._anchors = anchors(self.document)
         for index, line in enumerate(self.rows):
@@ -261,6 +598,8 @@ class SongSheetWindow(QMainWindow):
         for index, chord in enumerate(analysis.get("chords", [])):
             self._resize_anchor(self._ai_anchors, f"ai-{index}", chord["label"])
         self.position_changed(0)
+        if self.document.isVisible():
+            QTimer.singleShot(0, self.document.recalculate)
 
     @staticmethod
     def _resize_anchor(mapping, name, text):

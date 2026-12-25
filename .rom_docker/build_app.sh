@@ -44,8 +44,10 @@ cp "$source_root/pyproject.toml" "$source_root/README.md" "$source_root/LICENSE"
 # Source is fresh; modules are already installed in the builder image.
 export PYTHONPATH="$work_directory/source/src"
 
+"$build_python" "$source_root/.rom_docker/collect_nvidia_licenses.py" \
+    --output "$work_directory/nvidia-licenses"
 collector_args=()
-for package in demucs librosa scipy sklearn numba llvmlite yt_dlp torchaudio openunmix julius dora; do
+for package in demucs librosa scipy sklearn numba llvmlite yt_dlp torch torchaudio nvidia openunmix julius dora uvr6 onnxruntime einops beartype rotary_embedding_torch ml_collections onnx onnx2pytorch natsort yaml matchering samplerate soxr resampy spafe; do
     collector_args+=(--collect-all "$package")
 done
 "$build_python" -m PyInstaller \
@@ -54,11 +56,15 @@ done
     --workpath "$work_directory/pyinstaller" --specpath "$work_directory" \
     --paths "$work_directory/source/src" \
     --hidden-import rhythmokie.worker \
+    --hidden-import uvr6.cli \
     --add-binary '/usr/bin/ffmpeg:.' --add-binary '/usr/bin/ffprobe:.' \
     --add-data '/usr/share/fonts/truetype/padauk:rhythmokie/resources/fonts' \
     --add-data '/usr/share/doc/fonts-sil-padauk/copyright:rhythmokie/resources/licenses/padauk' \
     --add-data '/usr/share/doc/ffmpeg/copyright:rhythmokie/resources/licenses/ffmpeg' \
     --add-data "$source_root/LICENSE:rhythmokie/resources/licenses/rhythmokie" \
+    --add-data "$work_directory/nvidia-licenses:rhythmokie/resources/licenses/nvidia" \
+    --add-data "$source_root/src/rhythmokie/resources/uvr_models.json:rhythmokie/resources" \
+    --add-data "$image_assets/models/uvr:rhythmokie/resources/models/uvr" \
     "${collector_args[@]}" "$work_directory/source/src/rhythmokie/__main__.py"
 
 portable_root="$build_root/portable/rhythmokie"

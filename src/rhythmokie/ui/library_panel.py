@@ -1,4 +1,6 @@
 import sqlite3
+import zipfile
+from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
@@ -41,6 +43,11 @@ class LibraryPanel(QWidget):
     progress = Signal(str)
     activity_changed = Signal(bool)
     selection_updated = Signal()
+    task_started = Signal(str)
+    task_progress = Signal(str, str)
+    task_succeeded = Signal(str, dict)
+    task_failed = Signal(str, str)
+    task_cancelled = Signal(str)
 
     def __init__(self, root: Path, options: Callable[[], tuple[str, str]], parent=None):
         super().__init__(parent)
@@ -48,6 +55,7 @@ class LibraryPanel(QWidget):
         self.controller: QueueController | None = None
         self.rows = []
         self._external_busy = False
+        self._available = False
         self._build()
         self.open_library(root)
 
@@ -66,6 +74,21 @@ class LibraryPanel(QWidget):
         self.open_folder.clicked.connect(self._open_folder)
         path_row.addWidget(self.open_folder)
         layout.addLayout(path_row)
+        backup_row = QHBoxLayout()
+        self.backup_button = QPushButton("Data backup")
+        self.backup_button.setObjectName("dataBackupButton")
+        self.backup_button.setToolTip(
+            "Save all songs, lyrics, AI chords and audio as one ZIP backup file"
+        )
+        self.backup_button.clicked.connect(self._backup)
+        backup_row.addWidget(self.backup_button)
+        self.restore_button = QPushButton("Restore backup")
+        self.restore_button.setObjectName("restoreBackupButton")
+        self.restore_button.setToolTip("Restore songs from a Rhythmokie ZIP backup file")
+        self.restore_button.clicked.connect(self._restore)
+        backup_row.addWidget(self.restore_button)
+        backup_row.addStretch(1)
+        layout.addLayout(backup_row)
         content = QHBoxLayout()
         entry = QVBoxLayout()
         hint = QLabel("YouTube links ကို တစ်ကြောင်းတစ်ခု ထည့်ပါ")
@@ -136,6 +159,8 @@ class LibraryPanel(QWidget):
             self.cancel_current,
             self.retry_button,
             self.skip_button,
+            self.backup_button,
+            self.restore_button,
         ):
             button.setMinimumHeight(38)
 
@@ -157,15 +182,22 @@ class LibraryPanel(QWidget):
             self.controller.deleteLater()
         self.controller = replacement
         replacement.external_busy = self._external_busy
+        replacement.auto_start = True
         replacement.changed.connect(self.refresh)
         replacement.progress.connect(self.progress)
         replacement.activity_changed.connect(self._activity)
+        replacement.task_started.connect(self.task_started)
+        replacement.task_progress.connect(self.task_progress)
+        replacement.task_succeeded.connect(self.task_succeeded)
+        replacement.task_failed.connect(self.task_failed)
+        replacement.task_cancelled.connect(self.task_cancelled)
         self.library_path.setText(str(replacement.library.root))
         self._set_available(True)
         self.refresh()
         return True
 
     def _set_available(self, available: bool):
+        self._available = available
         for button in (
             self.add_button,
             self.start_button,
@@ -175,6 +207,8 @@ class LibraryPanel(QWidget):
             self.retry_button,
             self.skip_button,
             self.open_folder,
+            self.backup_button,
+            self.restore_button,
         ):
             button.setEnabled(available)
 
@@ -202,13 +236,24 @@ class LibraryPanel(QWidget):
         self.table.blockSignals(False)
         ready = sum(song["status"] == "ready" for song in self.rows)
         waiting = sum(song["status"] == "queued" for song in self.rows)
-        self.counts.setText(f"{ready} ready · {waiting} queued · {len(self.rows)} total")
+        pending_local = len(self.controller.pending_tasks())
+        counts = f"{ready} ready · {waiting} queued · {len(self.rows)} total"
+        if pending_local:
+            counts += f" · {pending_local} local queued"
+        self.counts.setText(counts)
+        idle = not self.controller.busy and not self._external_busy
+        self.backup_button.setEnabled(self._available and idle)
+        self.restore_button.setEnabled(self._available and idle)
         self.browse.setEnabled(not self.controller.busy)
         self.start_button.setEnabled(
-            not self._external_busy and not self.controller.running and waiting > 0
+            not self._external_busy
+            and not self.controller.running
+            and (waiting > 0 or pending_local > 0)
         )
         self.pause_button.setEnabled(self.controller.running)
-        self.cancel_current.setEnabled(self.controller.active_id is not None)
+        self.cancel_current.setEnabled(
+            self.controller.active_id is not None or self.controller.active_task is not None
+        )
         self._selection_changed()
 
     def selected(self) -> dict | None:
@@ -221,6 +266,17 @@ class LibraryPanel(QWidget):
         self.retry_button.setEnabled(bool(song and song["status"] in ("failed", "cancelled")))
         self.skip_button.setEnabled(bool(song and song["status"] == "queued"))
         self.selection_updated.emit()
+
+    def queue_task(
+        self, arguments: list[str], *, kind: str = "local", label: str = ""
+    ) -> str | None:
+        """Put a worker job on the shared queue and start it if idle."""
+        if self.controller is None:
+            return None
+        task_id = self.controller.add_task(arguments, kind=kind, label=label)
+        if not self.controller.running and not self.controller.external_busy:
+            self.controller.start()
+        return task_id
 
     def _add(self):
         if self.controller is None:
@@ -293,3 +349,52 @@ class LibraryPanel(QWidget):
     def _open_folder(self):
         if self.controller:
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.controller.library.root)))
+
+    def _backup(self):
+        if self.controller is None:
+            return
+        if self.controller.busy or self._external_busy:
+            self.progress.emit("Wait for the current queue job to finish before backing up.")
+            return
+        default_name = (
+            f"Rhythmokie-backup-{datetime.now().strftime('%Y%m%d-%H%M')}.zip"
+        )
+        default_path = self.controller.library.root.parent / default_name
+        filename, _ = QFileDialog.getSaveFileName(
+            self,
+            "Save data backup",
+            str(default_path),
+            "ZIP archive (*.zip)",
+        )
+        if not filename:
+            return
+        try:
+            saved = self.controller.library.export_backup(Path(filename))
+        except (OSError, ValueError, RuntimeError, zipfile.BadZipFile) as error:
+            self.progress.emit(f"Cannot save backup: {error}")
+            return
+        self.progress.emit(
+            f"Backup saved: {saved} ({len(self.controller.library.songs())} songs)"
+        )
+
+    def _restore(self):
+        if self.controller is None:
+            return
+        if self.controller.busy or self._external_busy:
+            self.progress.emit("Wait for the current queue job to finish before restoring.")
+            return
+        filename, _ = QFileDialog.getOpenFileName(
+            self,
+            "Restore data backup",
+            str(self.controller.library.root.parent),
+            "ZIP archive (*.zip)",
+        )
+        if not filename:
+            return
+        try:
+            restored = self.controller.library.restore_backup(Path(filename))
+        except (OSError, ValueError, KeyError, RuntimeError, zipfile.BadZipFile) as error:
+            self.progress.emit(f"Cannot restore backup: {error}")
+            return
+        self.controller.changed.emit()
+        self.progress.emit(f"Restored {len(restored)} songs from backup.")

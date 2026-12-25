@@ -1,7 +1,7 @@
 # Docker builder image တည်ဆောက်နည်း
 
 Repository root မှာ အောက်က **docker build တစ်ကြိမ်** လုပ်ပါ။ Docker Engine running
-ဖြစ်ရပြီး Linux x86_64 CPU image အတွက် internet နဲ့ disk space GB အများအပြား လိုပါတယ်။
+ဖြစ်ရပြီး Linux x86_64 builder အတွက် internet နဲ့ disk space GB အများအပြား လိုပါတယ်။
 
 ```bash
 docker build --network host \
@@ -16,22 +16,23 @@ docker build --network host \
 
 | အရာ | ပါဝင်မည့်အရာ / နေရာ |
 | --- | --- |
-| Python | Ubuntu 22.04 / Python 3.10၊ `/opt/venv` virtual environment |
+| Python | Ubuntu 22.04 / Python 3.11၊ `/opt/venv` virtual environment |
 | App modules | PySide6, numpy, soundfile, librosa, yt-dlp နဲ့ transitive dependencies |
-| AI modules | Demucs 4.0.1၊ Torch/Torchaudio 2.5.1 CPU၊ faster-whisper 1.2.1 နဲ့ CTranslate2 |
+| AI modules | UVR6 headless inference၊ Torch/Torchaudio 2.9.1 CUDA 12.8၊ ONNX Runtime |
 | Build tools | PyInstaller 6.18.0၊ pip/setuptools/wheel၊ compiler၊ patchelf/binutils |
 | System resources | FFmpeg/ffprobe၊ Qt runtime libraries၊ Padauk မြန်မာ fonts |
-| Vocal models | `htdemucs` နဲ့ `htdemucs_ft` ensemble weights |
-| Guitar models | `htdemucs_6s` နဲ့ lead/rhythm guitar role checkpoint |
-| Whisper | `Systran/faster-whisper-small` multilingual model၊ pinned revision |
+| UVR instrument models | XLANCE MSR Vocals, Guitar, Keys, Synth, Bass, Drums, Percussion, Orchestra (MIT, ~1.6 GB) |
+| Model licenses | UVR6 MIT source notice + XLANCE MSR MIT weights license |
 | AppImage tools | `appimagetool-x86_64.AppImage` နဲ့ `runtime-x86_64` |
 
 Python modules အားလုံးကို **image build လုပ်ချိန်မှာပဲ** install လုပ်ပြီး AI weights တွေကိုလည်း
 အဲဒီအချိန်မှာ download လုပ်ပါတယ်။ AppImage ထုတ်ချိန်မှာ pip install၊ venv ဆောက်ခြင်းနဲ့
 model/tool downloads တွေ ထပ်မလုပ်ပါ။ Image build အဆုံးမှာ runtime modules၊ Qt နဲ့ cached AI
-models အားလုံးကို load စစ်ပါတယ်။ CUDA/GPU libraries မပါဘဲ CPU image ဖြစ်ပါတယ်။
+models အားလုံးကို load စစ်ပါတယ်။ CUDA 12.8 runtime libraries ပါဝင်ပြီး compatible NVIDIA
+driver တွေ့လျှင် GPU ကိုသုံးပါတယ်။ GPU မရှိသည့်စက်တွင်လည်း CPU mode အဖြစ် အလုပ်လုပ်ပါတယ်။
 
-Model catalog က [models.json](models.json) မှာပါ။ Image ထဲမှာ—
+Model catalogs က [models.json](models.json) နဲ့
+[UVR model catalog](../src/rhythmokie/resources/uvr_models.json) မှာပါ။ Image ထဲမှာ—
 
 - `/opt/venv/installed-packages.txt` — install ဖြစ်ခဲ့သော module versions အတိအကျ။
 - `/opt/rhythmokie-assets/models/` — AI model weights အားလုံး။
@@ -53,14 +54,15 @@ lyrics၊ chords၊ song library၊ downloaded song files နဲ့ database က
 
 AppImage build မှာ repository source ကို `/workspace` မှာ mount လုပ်ပြီး လက်ရှိ code ကို
 အသစ် package လုပ်ပါတယ်။ UI/source code ပဲပြောင်းရင် image ပြန် build မလိုပါ။
-`pyproject.toml`၊ build requirements၊ model catalog သို့မဟုတ် guitar model definition ပြောင်းရင်
+`pyproject.toml`၊ build requirements၊ model catalog သို့မဟုတ် UVR integration ပြောင်းရင်
 image ပြန် build ပါ။ Build script က source inputs ကို image manifest နဲ့ နှိုင်းယှဉ်ပြီး
 မကိုက်တဲ့ image ကို အသုံးမပြုဘဲ ရှင်းလင်းတဲ့ error နဲ့ ရပ်ပါမယ်။
 
 Dockerfile/system packages ပြောင်းရင်လည်း အပေါ်က `docker build` command ကို ပြန်လုပ်ပါ။
-Docker က မပြောင်းတဲ့ layers ကို cache ပြန်သုံးပါတယ်။ `download.pytorch.org` DNS error ဖြစ်ရင်
-host မှာ `getent hosts download.pytorch.org` နဲ့ network/DNS စစ်ပြီး ပြန် build ပါ။
-ဒီ DNS error က Torch version မရှိတဲ့ error မဟုတ်ပါ။
+Docker က မပြောင်းတဲ့ layers ကို cache ပြန်သုံးပါတယ်။ PyTorch CUDA 12.8 wheels ကို PyTorch index မှ
+checksum စစ်ပြီးရယူရန် DoH သုံးထားတာကြောင့် container ထဲ `download.pytorch.org` DNS မရတဲ့
+ပတ်ဝန်းကျင်တွင်လည်း install လုပ်နိုင်ပါတယ်။ PyPI/Google DoH ကွန်ရက်ကိုယ်တိုင် ပိတ်နေပါက
+network/firewall ကို စစ်ပါ။
 
 ## AppImage tool download မှာ connection ပြတ်သွားရင်
 

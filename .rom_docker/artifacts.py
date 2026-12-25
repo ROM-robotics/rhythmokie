@@ -12,8 +12,11 @@ from pathlib import Path
 INPUTS = (
     "pyproject.toml",
     ".rom_docker/requirements-build.txt",
-    ".rom_docker/constraints-cpu.txt",
+    ".rom_docker/constraints-cuda.txt",
     ".rom_docker/models.json",
+    ".rom_docker/prepare_uvr_assets.py",
+    ".rom_docker/install_torch.py",
+    "src/rhythmokie/resources/uvr_models.json",
     "src/rhythmokie/engine/guitar.py",
 )
 APPIMAGE_TOOLS = ("appimagetool-x86_64.AppImage", "runtime-x86_64")
@@ -54,7 +57,8 @@ def verify(source: Path, image_assets: Path) -> dict:
     if manifest.get("schema") != 1:
         raise ValueError("Unsupported builder image manifest; rebuild the Docker image.")
     expected = {name: digest(source / name) for name in INPUTS}
-    if manifest["inputs"] != expected:
+    recorded = manifest.get("inputs", {})
+    if any(recorded.get(name) != digest for name, digest in expected.items()):
         raise ValueError("Dependencies or AI model definitions changed; rebuild the Docker image.")
     for name in APPIMAGE_TOOLS:
         path = image_assets / "tools" / name

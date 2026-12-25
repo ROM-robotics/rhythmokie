@@ -48,7 +48,14 @@ def test_playback_modes_share_one_gain_when_clipping_is_possible(tmp_path):
 def test_practice_exports_full_song_modes_and_lyrics(
     song, tmp_path, fake_separator, fake_practice_models
 ):
-    result = run(song, tmp_path / "out", tmp_path / "cache", "practice", device="cpu")
+    result = run(
+        song,
+        tmp_path / "out",
+        tmp_path / "cache",
+        "practice",
+        model="htdemucs",
+        device="cpu",
+    )
     assert len(result["tracks"]) == 4 and result["practice_ready"]
     assert result["lyrics"]["status"] == "none"
     assert result["lyrics"]["segments"] == [] and result["lyrics"]["text"] == ""
@@ -62,6 +69,23 @@ def test_old_drum_bass_rhythm_action_is_no_longer_available(song, tmp_path):
         run(song, tmp_path / "out", tmp_path / "cache", "no_rhythm")
 
 
+def test_practice_export_uses_title_folder(
+    song, tmp_path, fake_separator, fake_practice_models
+):
+    result = run(
+        song,
+        tmp_path / "out",
+        tmp_path / "cache",
+        "practice",
+        model="htdemucs",
+        device="cpu",
+    )
+    assert Path(result["folder"]) == tmp_path / "out" / "သီချင်း with spaces"
+    assert Path(result["audio"]).parent == Path(result["folder"])
+    assert Path(result["metadata"]).parent == Path(result["folder"])
+    assert Path(result["lyrics_path"]).name == "lyrics.json"
+
+
 def test_no_link_does_not_download_lyrics(
     song,
     tmp_path,
@@ -73,5 +97,12 @@ def test_no_link_does_not_download_lyrics(
         raise AssertionError("No sheet should be downloaded without a supplied link")
 
     monkeypatch.setattr("rhythmokie.engine.song_links.fetch_song_sheet", fail)
-    result = run(song, tmp_path / "out", tmp_path / "cache", "practice", device="cpu")
+    result = run(
+        song,
+        tmp_path / "out",
+        tmp_path / "cache",
+        "practice",
+        model="htdemucs",
+        device="cpu",
+    )
     assert result["practice_ready"] and not result["lyrics"]["text"]

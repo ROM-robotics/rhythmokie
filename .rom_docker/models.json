@@ -1,10 +1,8 @@
 {
-  "demucs": ["htdemucs", "htdemucs_ft", "htdemucs_6s"],
-  "guitar_role": "rhythmokie.engine.guitar._role_model",
-  "whisper": {
-    "repository": "Systran/faster-whisper-small",
-    "revision": "536b0662742c02347bc0e980a01041f333bce120",
-    "directory": "whisper-small",
-    "files": ["config.json", "model.bin", "tokenizer.json", "vocabulary.txt"]
-  }
+  "engine": "UVR6 headless inference",
+  "uvr_repository": "https://github.com/Anjok07/ultimatevocalremovergui",
+  "uvr_revision": "d086c9dc388dc563a7555ce1f46a1dbefa44c3d7",
+  "model_catalog": "src/rhythmokie/resources/uvr_models.json",
+  "bundled_weight_models": 8,
+  "weights_license": "MIT"
 }

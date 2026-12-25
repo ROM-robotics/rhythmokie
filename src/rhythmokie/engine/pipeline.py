@@ -1,6 +1,5 @@
 import hashlib
 import json
-import re
 import shutil
 import tempfile
 from pathlib import Path
@@ -11,7 +10,10 @@ import soundfile as sf
 
 from rhythmokie.engine.analysis import analyze
 from rhythmokie.engine.audio import SAMPLE_RATE, decode, mix_stems
+from rhythmokie.engine.model_ids import UVR_MODEL, UVR_MODELS
+from rhythmokie.engine.practice import prepare_uvr_practice
 from rhythmokie.engine.separator import MODELS, SOURCES, separate
+from rhythmokie.storage import safe_folder_name
 
 CACHE_VERSION = "demucs-4.0.1-float-v1"
 MIXES = {
@@ -53,17 +55,35 @@ def run(
     output: Path,
     cache: Path,
     action: str,
-    model: str = "htdemucs",
+    model: str | None = None,
     device: str = "auto",
     report: Callable[[str], None] = lambda _: None,
 ) -> dict:
     source = source.resolve(strict=True)
     if not source.is_file():
         raise ValueError("Select an audio file.")
-    if action not in ACTIONS or model not in MODELS:
+    if model is None:
+        model = UVR_MODEL if action == "practice" else MODELS[0]
+    if action not in ACTIONS or (model not in MODELS and model not in UVR_MODELS):
         raise ValueError("Unsupported action or model.")
+    if model in UVR_MODELS and action != "practice":
+        raise ValueError("UVR XLANCE model jobs use the practice action.")
     cache.mkdir(parents=True, exist_ok=True)
     output.mkdir(parents=True, exist_ok=True)
+    if model in UVR_MODELS:
+        base_name = safe_folder_name(source.stem, "song")[:80].rstrip(" .") or "song"
+        job_directory = output / base_name
+        if job_directory.exists():
+            number = 2
+            while (output / f"{base_name} ({number})").exists():
+                number += 1
+            job_directory = output / f"{base_name} ({number})"
+        job_directory.mkdir()
+        try:
+            return prepare_uvr_practice(source, job_directory, device, report, model=model)
+        except BaseException:
+            shutil.rmtree(job_directory, ignore_errors=True)
+            raise
     report("Checking audio cache…")
     key = fingerprint(source, model)
     directory = cache / key
@@ -97,9 +117,18 @@ def run(
             raise RuntimeError("Could not validate the separated stems.")
     else:
         report("Reusing cached stems…")
-    slug = re.sub(r"[^\w .-]+", "_", source.stem, flags=re.UNICODE).strip(" .")[:80]
-    # Each completed action has its own folder; never overwrite an earlier export.
-    job_directory = output / f"{slug or 'song'}-{action}-{uuid4().hex[:8]}"
+    base_name = safe_folder_name(source.stem, "song")[:80].rstrip(" .") or "song"
+    if action == "practice":
+        # Keep every asset for a song together in a folder named after it.
+        job_directory = output / base_name
+        if job_directory.exists():
+            number = 2
+            while (output / f"{base_name} ({number})").exists():
+                number += 1
+            job_directory = output / f"{base_name} ({number})"
+    else:
+        # Each completed action has its own folder; never overwrite an earlier export.
+        job_directory = output / f"{base_name}-{action}-{uuid4().hex[:8]}"
     job_directory.mkdir()
     try:
         if action == "practice":

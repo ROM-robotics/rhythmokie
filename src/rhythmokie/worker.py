@@ -19,7 +19,7 @@ def main() -> int:
     parser.add_argument("--output", type=Path)
     parser.add_argument("--cache", type=Path)
     parser.add_argument("--action")
-    parser.add_argument("--model", default="htdemucs")
+    parser.add_argument("--model")
     parser.add_argument("--device", default="auto")
     args = parser.parse_args()
     if args.library and not args.song:
@@ -59,7 +59,7 @@ def main() -> int:
                     args.output,
                     args.cache,
                     args.action,
-                    args.model,
+                    args.model or ("xlance-msr" if args.action == "practice" else "htdemucs"),
                     args.device,
                     report=report,
                 )

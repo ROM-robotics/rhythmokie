@@ -27,8 +27,11 @@ def until(app, predicate, seconds=15):
     raise AssertionError("Timed out waiting for Qt event")
 
 
-def test_window_file_result_and_chord_state(app, song, tmp_path):
+def test_window_file_result_keeps_chords_in_song_window(app, song, tmp_path):
     window = MainWindow(library_root=tmp_path / "library")
+    assert window.model.count() == 2
+    assert window.model.itemData(0) == "xlance-msr"
+    assert window.model.itemData(1) == "xlance-msr-vocals"
     assert all(not button.isEnabled() for button in window.action_buttons)
     window.load_source(song)
     assert all(button.isEnabled() for button in window.action_buttons)
@@ -50,11 +53,13 @@ def test_window_file_result_and_chord_state(app, song, tmp_path):
         }
     )
     window._job_finished()
-    assert window.track.count() == 2 and window.table.rowCount() == 1
-    assert "C Major" in window.summary.text()
+    window._open_song_window(window._current_result)
+    assert window.track.count() == 2
+    assert window.song_window.current.text() == "C"
+    assert not hasattr(window, "table") and not hasattr(window, "summary")
     assert window.folder_button.isEnabled()
     window.load_source(song)
-    assert window.track.count() == 1 and window.table.rowCount() == 0
+    assert window.track.count() == 1
     assert not window.folder_button.isEnabled()
     window.close()
     app.processEvents()
@@ -127,9 +132,8 @@ def test_ready_library_song_loads_chords_and_survives_restart(
     window.library_panel.sing_button.click()
     assert played == [True]
     assert "First song" in window.track.currentText()
-    assert window.table.rowCount() == 2 and window.current_chord.text() == "C"
+    assert window.song_window.current.text() == "C"
     window._position_changed(750)
-    assert window.current_chord.text() == "Am"
     assert window.song_window.current.text() == "Am"
     window._queue_activity(True)
     window.library_panel.table.selectRow(1)
@@ -323,3 +327,37 @@ def test_local_sheet_is_saved_in_user_app_data_and_reloaded(
     window._completed(dict(result))
     assert window._current_result["lyrics"]["source_url"] == linked_sheet()["source_url"]
     window.close()
+
+
+def test_song_sheet_can_toggle_individual_uvr_stems(app, tmp_path, save_ready):
+    window = MainWindow(library_root=tmp_path / "library")
+    library = window.library_panel.controller.library
+    library.enqueue("https://youtu.be/aaaaaaaaaaa")
+    result = save_ready(library, "aaaaaaaaaaa")
+    result["stems"] = {
+        name: result["audio"]
+        for name in (
+            "vocals",
+            "guitar",
+            "keys",
+            "synthesizer",
+            "bass",
+            "drums",
+            "percussion",
+            "orchestra",
+            "other",
+        )
+    }
+    window._completed(result)
+    window._open_song_window(result)
+    sheet = window.song_window
+    assert sheet.stem_panel.isVisible()
+    assert len(window._stem_players) == 9
+    assert not sheet.stem_checkboxes["vocals"].isChecked()
+    sheet.stem_checkboxes["vocals"].setChecked(True)
+    assert window._stem_checkboxes["vocals"].isChecked()
+    window._stem_checkboxes["vocals"].setChecked(False)
+    assert not sheet.stem_checkboxes["vocals"].isChecked()
+    assert not window.vocal_button.isEnabled() and not window.rhythm_button.isEnabled()
+    window.close()
+    app.processEvents()
