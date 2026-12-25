@@ -6,7 +6,7 @@ Repository root မှာ အောက်က **docker build တစ်ကြိ�
 ```bash
 docker build --network host \
   --file .rom_docker/Dockerfile \
-  --tag romrobotics/rhythmokie-builder:22.04 .
+  --tag romrobotics/rhythmokie_builder:22.04 .
 ```
 
 ဒီ command က container image ပဲ တည်ဆောက်ပါတယ်။ AppImage မထုတ်သေးပါ။ Image ပြီးသွားရင်
@@ -42,7 +42,7 @@ Model catalogs က [models.json](models.json) နဲ့
 Versions ကြည့်ရန်—
 
 ```bash
-docker run --rm romrobotics/rhythmokie-builder:22.04 \
+docker run --rm romrobotics/rhythmokie_builder:22.04 \
   cat /opt/venv/installed-packages.txt
 ```
 

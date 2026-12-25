@@ -130,7 +130,7 @@ WAV output၊ `chords.json`၊ `lyrics.json`၊ `practice.json` နဲ့ `user_
 
   ```bash
   docker build --network host --file .rom_docker/Dockerfile \
-    --tag romrobotics/rhythmokie-builder:22.04 .
+    --tag romrobotics/rhythmokie_builder:22.04 .
   ```
 
 Lyrics၊ original chords၊ AI chord data၊ sync points နဲ့ song library တွေကို user computer မှာပဲ

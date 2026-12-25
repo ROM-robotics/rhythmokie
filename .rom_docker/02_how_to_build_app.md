@@ -14,7 +14,7 @@ docker run --rm --network none \
   --mount type=bind,source="$(pwd)",target=/workspace,readonly \
   --mount type=bind,source="$(pwd)/build",target=/build \
   --mount type=bind,source="$(pwd)/.rom_docker/dl",target=/downloads \
-  romrobotics/rhythmokie-builder:22.04 \
+  romrobotics/rhythmokie_builder:22.04 \
   bash /workspace/.rom_docker/build_app.sh appimage
 ```
 
