@@ -277,6 +277,6 @@ def test_pipeline_practice_defaults_to_spleeter_cpu(song, tmp_path, monkeypatch)
 
 @pytest.mark.parametrize("model", [SPLEETER_MODEL, "xlance-msr", "xlance-msr-vocals"])
 def test_ai_separation_models_only_allow_practice_action(song, tmp_path, model):
-    with pytest.raises(ValueError, match="practice action"):
+    with pytest.raises(ValueError, match="Unsupported action or model"):
         pipeline.run(song, tmp_path / "out", tmp_path / "cache", "no_vocals", model=model)
     assert not (tmp_path / "out").exists()

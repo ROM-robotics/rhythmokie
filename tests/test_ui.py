@@ -7,7 +7,6 @@ from PySide6.QtCore import QProcess, QTimer
 from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtWidgets import QApplication
 
-from rhythmokie.engine.pipeline import run
 from rhythmokie.ui.jobs import JobRunner
 from rhythmokie.ui.main_window import MainWindow
 
@@ -27,7 +26,8 @@ def until(app, predicate, seconds=15):
     raise AssertionError("Timed out waiting for Qt event")
 
 
-def test_window_file_result_keeps_chords_in_song_window(app, song, tmp_path):
+def test_window_file_result_keeps_chords_in_song_window(app, song, tmp_path, monkeypatch):
+    monkeypatch.setattr("rhythmokie.support.gpu_ready", lambda *args, **kwargs: True)
     window = MainWindow(library_root=tmp_path / "library")
     assert window.model.count() == 3
     assert window.model.itemData(0) == "spleeter-2stems"
@@ -75,31 +75,6 @@ def test_window_file_result_keeps_chords_in_song_window(app, song, tmp_path):
     assert not window.folder_button.isEnabled()
     window.close()
     app.processEvents()
-
-
-def test_qt_worker_success(app, song, tmp_path, fake_separator):
-    cache, output = tmp_path / "cache", tmp_path / "out"
-    run(song, output, cache, "no_vocals")
-    runner = JobRunner()
-    results, errors = [], []
-    runner.succeeded.connect(results.append)
-    runner.failed.connect(errors.append)
-    runner.start(
-        [
-            "--source",
-            str(song),
-            "--output",
-            str(output),
-            "--cache",
-            str(cache),
-            "--action",
-            "no_vocals",
-        ]
-    )
-    assert runner.busy
-    until(app, lambda: not runner.busy)
-    assert not errors
-    assert Path(results[0]["audio"]).is_file()
 
 
 def test_cancel_stops_process_and_allows_reuse(app):
@@ -429,7 +404,29 @@ def test_wifi_stream_and_about_tabs(app, tmp_path, save_ready, monkeypatch):
     window = MainWindow(library_root=tmp_path / "library")
     try:
         titles = [window.source_tabs.tabText(i) for i in range(window.source_tabs.count())]
-        assert titles[-2:] == ["WiFi Stream", "About"]
+        assert titles == [
+            "YouTube queue & library",
+            "Local audio tools",
+            "Audio Output",
+            "WiFi Stream",
+            "Support",
+            "About",
+        ]
+        assert not window.playback_panel.isHidden()
+        assert window.playback_panel.parent() is window.library_page
+        window.source_tabs.setCurrentIndex(1)
+        assert not window.playback_panel.isHidden()
+        assert window.playback_panel.parent() is window.local_page
+        window.source_tabs.setCurrentIndex(2)
+        assert window.playback_panel.isHidden()
+        window.source_tabs.setCurrentIndex(3)
+        assert window.playback_panel.isHidden()
+        window.source_tabs.setCurrentIndex(4)
+        assert window.playback_panel.isHidden()
+        window.source_tabs.setCurrentIndex(5)
+        assert window.playback_panel.isHidden()
+        window.source_tabs.setCurrentIndex(0)
+        assert not window.playback_panel.isHidden()
         tab = window.stream_tab
         assert tab.enabled.isChecked()
         assert tab.server is not None and tab.server.running
@@ -458,12 +455,18 @@ def test_wifi_stream_and_about_tabs(app, tmp_path, save_ready, monkeypatch):
             "Last lyric line",
         ]
 
+        assert window.output_status.text().startswith("Output")
+        assert window.primary_output.count() >= 1
+        assert window.secondary_output.itemText(0) == "Off (single output)"
+        assert 0 <= window.primary_output_volume.value() <= 100
+        assert 0 <= window.secondary_output_volume.value() <= 100
         about_text = "\n".join(
             label.text() for label in window.about_tab.findChildren(QLabel)
         )
         assert "R O M  D Y N A M I C S  Co.,Ltd" in about_text
         assert "Spleeter 2stems" in about_text and "CUDA" in about_text
         assert "WiFi" in about_text and "QR" in about_text
+        assert "Headphone" in about_text and "recording" in about_text
     finally:
         window.close()
         if previous_enabled is None:
@@ -474,4 +477,148 @@ def test_wifi_stream_and_about_tabs(app, tmp_path, save_ready, monkeypatch):
             settings.remove("stream/port")
         else:
             settings.setValue("stream/port", previous_port)
+        app.processEvents()
+
+
+def test_main_window_has_no_page_scroll_and_fits_landscape(app, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QScrollArea
+
+    monkeypatch.setattr("rhythmokie.support.gpu_ready", lambda *args, **kwargs: False)
+    window = MainWindow(library_root=tmp_path / "library")
+    window.resize(1280, 720)
+    window.show()
+    app.processEvents()
+    try:
+        assert not isinstance(window.centralWidget(), QScrollArea)
+        assert window.source_tabs.minimumSizeHint().height() <= 680
+        assert window.root_layout.minimumSize().height() <= 760
+        for index in range(window.source_tabs.count()):
+            window.source_tabs.setCurrentIndex(index)
+            app.processEvents()
+            page = window.source_tabs.widget(index)
+            assert page.minimumSizeHint().height() <= page.height()
+        assert len(window.about_tab._cards) == 10
+    finally:
+        window.close()
+        app.processEvents()
+
+
+def test_support_tab_has_one_download_button_and_three_progress_bars(app, monkeypatch):
+    from rhythmokie.ui.support_tab import SupportTab
+
+    monkeypatch.setattr(
+        "rhythmokie.support.status",
+        lambda *args, **kwargs: {
+            "label": "Ubuntu 26.04",
+            "installed": False,
+            "ready": False,
+            "message": "GPU Support Pack မထည့်ရသေးပါ။",
+        },
+    )
+    tab = SupportTab()
+    labels = [label.text() for label in tab.findChildren(type(tab.status_label))]
+    assert any("Nvidia card ရှိမှ Download ပြုလုပ်ရန်ဖြစ်ပါသည်။" in text for text in labels)
+    buttons = [
+        button
+        for button in tab.findChildren(type(tab.download_button))
+        if button.objectName() == "primary"
+    ]
+    assert [button.text() for button in buttons] == ["Download GPU Support Pack"]
+    assert [bar.value() for bar in (tab.download_bar, tab.models_bar, tab.driver_bar)] == [
+        0,
+        0,
+        0,
+    ]
+    tab.set_progress("download", 42.5)
+    tab.set_progress("models", 100)
+    tab.set_progress("driver", 75)
+    assert tab.download_bar.value() == 42
+    assert tab.download_percent.text() == "42%"
+    assert tab.models_percent.text() == "100%"
+    assert tab.driver_bar.value() == 75
+    tab.deleteLater()
+    app.processEvents()
+
+
+def test_gpu_models_are_disabled_until_support_pack_and_gpu_are_ready(
+    app, tmp_path, monkeypatch
+):
+    monkeypatch.setattr("rhythmokie.support.gpu_ready", lambda *args, **kwargs: False)
+    window = MainWindow(library_root=tmp_path / "library")
+    assert not window.model.model().item(1).isEnabled()
+    assert not window.model.model().item(2).isEnabled()
+    window.model.setCurrentIndex(1)
+    assert window.model.currentData() == "spleeter-2stems"
+    window.close()
+    app.processEvents()
+
+    monkeypatch.setattr("rhythmokie.support.gpu_ready", lambda *args, **kwargs: True)
+    ready = MainWindow(library_root=tmp_path / "library")
+    assert ready.model.model().item(1).isEnabled()
+    assert ready.model.model().item(2).isEnabled()
+    ready.model.setCurrentIndex(1)
+    assert ready.model.currentData() == "xlance-msr"
+    assert ready.device.currentData() == "cuda"
+    ready.model.setCurrentIndex(2)
+    assert ready.model.currentData() == "xlance-msr-vocals"
+    ready.close()
+    app.processEvents()
+
+
+def test_library_single_click_plays_and_triple_click_removes_song(app, tmp_path, save_ready):
+    from rhythmokie.library import Library
+    from rhythmokie.ui.library_panel import LibraryPanel
+
+    root = tmp_path / "library"
+    library = Library(root)
+    library.enqueue("https://youtu.be/aaaaaaaaaaa")
+    result = save_ready(library, "aaaaaaaaaaa", "Click Song")
+    panel = LibraryPanel(root, lambda: ("spleeter-2stems", "cpu"))
+    played, messages = [], []
+    panel.song_selected.connect(played.append)
+    panel.progress.connect(messages.append)
+    try:
+        panel._row_clicked(0)
+        until(app, lambda: bool(played))
+        assert played[0]["title"] == "Click Song"
+        folder = Path(result["folder"])
+        assert folder.is_dir()
+
+        panel._row_clicked(0)
+        panel._row_clicked(0)
+        panel._row_clicked(0)
+        app.processEvents()
+        assert panel.rows == []
+        assert not folder.exists()
+        assert any("Removed from queue" in message for message in messages)
+    finally:
+        if panel.controller:
+            panel.controller.close()
+        panel.deleteLater()
+        app.processEvents()
+
+
+def test_active_library_song_cannot_be_removed(app, tmp_path, save_ready):
+    from rhythmokie.library import Library
+    from rhythmokie.ui.library_panel import LibraryPanel
+
+    root = tmp_path / "library"
+    library = Library(root)
+    library.enqueue("https://youtu.be/aaaaaaaaaaa")
+    save_ready(library, "aaaaaaaaaaa", "Active Song")
+    panel = LibraryPanel(root, lambda: ("spleeter-2stems", "cpu"))
+    messages = []
+    panel.progress.connect(messages.append)
+    try:
+        panel.controller.active_id = "aaaaaaaaaaa"
+        panel._row_clicked(0)
+        panel._row_clicked(0)
+        panel._row_clicked(0)
+        app.processEvents()
+        assert len(panel.rows) == 1
+        assert any("Cannot remove song" in message for message in messages)
+    finally:
+        panel.controller.active_id = None
+        panel.controller.close()
+        panel.deleteLater()
         app.processEvents()

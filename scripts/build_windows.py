@@ -34,7 +34,6 @@ FONT_FILES = {
     "OFL.txt": "14f22e2d03a3064c2dd1deaa99c39d5d0335cb14bf61d50914e5a01167133687",
 }
 COLLECT_PACKAGES = (
-    "demucs",
     "librosa",
     "scipy",
     "sklearn",
@@ -279,6 +278,10 @@ def build(source: Path, output: Path, cache: Path) -> Path:
                 "rhythmokie/resources",
             ),
             (
+                source / "src/rhythmokie/resources/gpu_support.json",
+                "rhythmokie/resources",
+            ),
+            (
                 source / "src/rhythmokie/resources/spleeter_models.json",
                 "rhythmokie/resources",
             ),
@@ -291,6 +294,14 @@ def build(source: Path, output: Path, cache: Path) -> Path:
         args += [str(staging / "rhythmokie/__main__.py")]
         subprocess.run(args, check=True)
     bundle = output / "windows/Rhythmokie"
+    subprocess.run(
+        [
+            sys.executable,
+            str(source / ".rom_docker" / "prune_bundle.py"),
+            str(bundle / "_internal"),
+        ],
+        check=True,
+    )
     executable = bundle / "Rhythmokie.exe"
     environment = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "PYTHONUTF8": "1"}
     for arguments in (["--version"], ["--worker", "--help"]):

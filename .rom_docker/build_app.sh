@@ -47,7 +47,7 @@ export PYTHONPATH="$work_directory/source/src"
 "$build_python" "$source_root/.rom_docker/collect_nvidia_licenses.py" \
     --output "$work_directory/nvidia-licenses"
 collector_args=()
-for package in demucs librosa scipy sklearn numba llvmlite yt_dlp torch torchaudio nvidia openunmix julius dora uvr6 onnxruntime einops beartype rotary_embedding_torch ml_collections onnx onnx2pytorch natsort yaml matchering samplerate soxr resampy spafe; do
+for package in librosa scipy sklearn numba llvmlite yt_dlp openunmix julius dora uvr6 onnxruntime einops beartype rotary_embedding_torch ml_collections onnx onnx2pytorch natsort yaml matchering samplerate soxr resampy spafe tqdm; do
     collector_args+=(--collect-all "$package")
 done
 "$build_python" -m PyInstaller \
@@ -61,7 +61,13 @@ done
     --hidden-import rhythmokie.qr \
     --hidden-import rhythmokie.ui.stream_tab \
     --hidden-import rhythmokie.ui.about_tab \
+    --hidden-import rhythmokie.ui.support_tab \
     --hidden-import uvr6.cli \
+    --exclude-module torch \
+    --exclude-module torchaudio \
+    --exclude-module torchvision \
+    --exclude-module nvidia \
+    --exclude-module triton \
     --add-binary '/usr/bin/ffmpeg:.' --add-binary '/usr/bin/ffprobe:.' \
     --add-data '/usr/share/fonts/truetype/padauk:rhythmokie/resources/fonts' \
     --add-data '/usr/share/doc/fonts-sil-padauk/copyright:rhythmokie/resources/licenses/padauk' \
@@ -69,12 +75,13 @@ done
     --add-data "$source_root/LICENSE:rhythmokie/resources/licenses/rhythmokie" \
     --add-data "$work_directory/nvidia-licenses:rhythmokie/resources/licenses/nvidia" \
     --add-data "$source_root/src/rhythmokie/resources/uvr_models.json:rhythmokie/resources" \
+    --add-data "$source_root/src/rhythmokie/resources/gpu_support.json:rhythmokie/resources" \
     --add-data "$source_root/src/rhythmokie/resources/spleeter_models.json:rhythmokie/resources" \
-    --add-data "$image_assets/models/uvr:rhythmokie/resources/models/uvr" \
     --add-data "$image_assets/models/spleeter:rhythmokie/resources/models/spleeter" \
     "${collector_args[@]}" "$work_directory/source/src/rhythmokie/__main__.py"
 
 portable_root="$build_root/portable/rhythmokie"
+"$build_python" "$source_root/.rom_docker/prune_bundle.py" "$portable_root/_internal"
 "$portable_root/rhythmokie" --version
 "$portable_root/rhythmokie" --worker --help >/dev/null
 "$build_python" -c \

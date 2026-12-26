@@ -155,21 +155,80 @@ def prepare_wheels(cache: Path) -> list[Path]:
     ]
 
 
+def prepare_dependencies(cache: Path, wheels: list[Path]) -> None:
+    """Download every wheel needed by torch/torchaudio into the offline wheelhouse."""
+    command = [
+        sys.executable,
+        "-m",
+        "pip",
+        "download",
+        "--dest",
+        str(cache),
+        "--no-cache-dir",
+        "--only-binary=:all:",
+        "--index-url",
+        "https://pypi.org/simple",
+    ]
+    if sys.version_info[:2] != (3, 11) or sys.implementation.name != "cp":
+        command.extend(
+            [
+                "--python-version",
+                "3.11",
+                "--implementation",
+                "cp",
+                "--abi",
+                "cp311",
+            ]
+        )
+        for platform_tag in (
+            "manylinux_2_28_x86_64",
+            "manylinux_2_27_x86_64",
+            "manylinux_2_17_x86_64",
+            "manylinux2014_x86_64",
+            "manylinux_2_12_x86_64",
+            "manylinux2010_x86_64",
+            "linux_x86_64",
+        ):
+            command.extend(["--platform", platform_tag])
+    command.extend(str(wheel) for wheel in wheels)
+    subprocess.run(command, check=True)
+
+
 def install(cache: Path) -> None:
     wheels = prepare_wheels(cache)
-    subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "pip",
-            "install",
-            "--no-cache-dir",
-            "--index-url",
-            "https://pypi.org/simple",
-            *(str(wheel) for wheel in wheels),
-        ],
-        check=True,
-    )
+    try:
+        subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "pip",
+                "install",
+                "--no-cache-dir",
+                "--no-index",
+                "--find-links",
+                str(cache),
+                *(str(wheel) for wheel in wheels),
+            ],
+            check=True,
+        )
+    except subprocess.CalledProcessError:
+        print(
+            "Cached dependency wheels are incomplete; falling back to PyPI for missing wheels.",
+            file=sys.stderr,
+        )
+        subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "pip",
+                "install",
+                "--no-cache-dir",
+                "--index-url",
+                "https://pypi.org/simple",
+                *(str(wheel) for wheel in wheels),
+            ],
+            check=True,
+        )
 
 
 if __name__ == "__main__":
@@ -178,11 +237,13 @@ if __name__ == "__main__":
     parser.add_argument(
         "--prepare-only",
         action="store_true",
-        help="Download and verify wheels into the cache without installing them",
+        help="Download and verify all wheels into the cache without installing them",
     )
     args = parser.parse_args()
     if args.prepare_only:
-        for wheel in prepare_wheels(args.cache):
+        wheels = prepare_wheels(args.cache)
+        prepare_dependencies(args.cache, wheels)
+        for wheel in sorted(args.cache.glob("*.whl")):
             print(wheel)
     else:
         install(args.cache)

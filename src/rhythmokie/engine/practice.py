@@ -7,7 +7,6 @@ import soundfile as sf
 
 from rhythmokie.engine.analysis import analyze
 from rhythmokie.engine.audio import decode, read_audio
-from rhythmokie.engine.guitar import rhythm_guitar
 from rhythmokie.engine.lyrics import empty_lyrics
 from rhythmokie.engine.model_ids import (
     SPLEETER_MODEL,
@@ -130,61 +129,6 @@ def _finish_separation_practice(
         "practice_ready": True,
         "separation_mode": separation_mode,
         "lyrics_path": str(lyrics_path),
-        "lyrics_override_path": str(directory / "user_lyrics.json"),
-    }
-
-
-def prepare_practice(
-    source: Path,
-    stems: dict[str, Path],
-    directory: Path,
-    device: str,
-    report: Callable[[str], None],
-) -> dict:
-    decoded = directory / "original_float.wav"
-    call_with_progress(
-        decode, source, decoded, report=progress_scoped(report, 0, 5)
-    )
-    progress_update(report, 5, "Reading decoded audio…")
-    original, rate = read_audio(decoded)
-    vocals, vocal_rate = read_audio(stems["vocals"])
-    if rate != vocal_rate:
-        raise ValueError("Vocal stem sample rate does not match the song.")
-    progress_update(report, 8, "Separating rhythm guitar from lead and vocal tracks…")
-    rhythm = rhythm_guitar(
-        original, device, progress_scoped(report, 8, 55)
-    )
-    progress_update(report, 55, "Preparing Vocal / Rhythm guitar playback modes…")
-    tracks = export_modes(original, vocals, rhythm, directory, rate)
-    audio = Path(tracks["vocal_off_rhythm_on"])
-    progress_update(report, 70, "Estimating key, BPM and chord timeline…")
-    analysis = analyze(audio).to_dict()
-    progress_update(report, 92, "Saving chords and lyrics…")
-    (directory / "chords.json").write_text(json.dumps(analysis, indent=2), encoding="utf-8")
-    lyrics = empty_lyrics()
-    (directory / "lyrics.json").write_text(
-        json.dumps(lyrics, indent=2, ensure_ascii=False), encoding="utf-8"
-    )
-    practice = {
-        "version": PRACTICE_VERSION,
-        "tracks": {name: Path(path).name for name, path in tracks.items()},
-        "lyrics": "lyrics.json",
-        "rhythm_model": "HTDemucs6s + Dry Paint Dealer Undr lead/rhythm",
-    }
-    (directory / "practice.json").write_text(json.dumps(practice, indent=2), encoding="utf-8")
-    decoded.unlink()
-    progress_update(report, 100, "Practice files are ready.")
-    return {
-        "action": "practice",
-        "title": source.stem,
-        "audio": str(audio),
-        "folder": str(directory),
-        "metadata": str(directory / "chords.json"),
-        "analysis": analysis,
-        "tracks": tracks,
-        "lyrics": lyrics,
-        "practice_ready": True,
-        "lyrics_path": str(directory / "lyrics.json"),
         "lyrics_override_path": str(directory / "user_lyrics.json"),
     }
 

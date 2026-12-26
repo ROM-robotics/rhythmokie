@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "version": "2026.12.26",
+  "packs": {
+    "ubuntu22": {
+      "label": "Ubuntu 22.04",
+      "filename": "Rhythmokie-GPU-Support-Ubuntu22.04.zip",
+      "url": "https://drive.google.com/file/d/1v8_ISYqe2gnw-7yNu47pPIx_uXGWuSjH/view?usp=sharing",
+      "sha256": "330b4105cabf02f9b03a05a57c4cf995cb9a941a9d56ea50e3fcc46353a4b947",
+      "size": 4768877284,
+      "instruction_only": false
+    },
+    "ubuntu26": {
+      "label": "Ubuntu 26.04",
+      "filename": "Rhythmokie-GPU-Support-Ubuntu26.04.zip",
+      "url": "https://drive.google.com/file/d/1ebRWWzh7f8pyMWN5eBIz61mrS0-z4Y8O/view?usp=sharing",
+      "sha256": "3531133f8d134249e6c23c461f610c90f43dea10f3f375c48f2e5b78b11950da",
+      "size": 4768877251,
+      "instruction_only": false
+    },
+    "windows11": {
+      "label": "Windows 11",
+      "filename": "Rhythmokie-GPU-Support-Windows11.zip",
+      "url": "https://drive.google.com/file/d/1h8fShtQ3M2r2c5PpeLBgojk9uIbjYhdH/view?usp=drive_link",
+      "sha256": "83edb69d7b127f8d7170b6250053c260fa0933fa8b7c087c7c284f8f80429817",
+      "size": 1018,
+      "instruction_only": true
+    }
+  }
+}

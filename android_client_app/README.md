@@ -184,7 +184,8 @@ android_client_app/build/RhythmokieClient-debug.apk
 - compileSdk / targetSdk: `36`
 - Permissions: `INTERNET`, `CAMERA`
 - Signed with Android debug key (APK Signature Scheme v2)
-- Size: approximately 3.5 MB
+- Size: approximately 3.9 MB
+- `build/RhythmokieClient-debug.apk` is intentionally kept trackable by `.gitignore`
 
 Install on a connected Android device:
 

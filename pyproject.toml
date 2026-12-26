@@ -19,7 +19,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-separation = ["demucs==4.0.1", "torch==2.9.1", "torchaudio==2.9.1"]
+separation = ["torch==2.9.1", "torchaudio==2.9.1"]
 speech = ["faster-whisper==1.2.1"]
 dev = ["pytest>=8,<10", "ruff>=0.9,<1"]
 

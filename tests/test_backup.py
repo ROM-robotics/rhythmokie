@@ -48,12 +48,12 @@ def test_backup_restores_title_folder_with_lyrics_chords_and_audio(tmp_path, sav
 
 
 def test_prepare_uses_song_title_folder(
-    tmp_path, song, monkeypatch, fake_separator, fake_practice_models
+    tmp_path, song, monkeypatch, fake_spleeter_practice
 ):
     import shutil
 
     library = Library(tmp_path / "library")
-    library.enqueue(URL, model="htdemucs", device="cpu")
+    library.enqueue(URL)
 
     def download(url, directory, report):
         target = directory / "source.wav"

@@ -26,31 +26,65 @@ def song(tmp_path):
 
 
 @pytest.fixture
-def fake_separator(monkeypatch):
+def fake_spleeter_practice(monkeypatch):
     from rhythmokie.engine import pipeline
+    from rhythmokie.engine.practice import PRACTICE_VERSION, export_modes
 
     calls = []
 
-    def separate(decoded, directory, model, device, report):
-        calls.append(model)
-        audio, rate = sf.read(decoded, dtype="float32", always_2d=True)
-        paths = {}
-        for index, name in enumerate(pipeline.SOURCES, 1):
-            path = directory / f"{name}.wav"
-            sf.write(path, audio * index, rate, subtype="FLOAT")
-            paths[name] = path
-        return paths
+    def prepare(source, directory, device, report, *, model):
+        calls.append((source, device, model))
+        audio, rate = sf.read(source, dtype="float32", always_2d=True)
+        zeros = np.zeros_like(audio)
+        tracks = export_modes(audio, zeros, zeros, directory, rate)
+        duration = len(audio) / rate
+        analysis = {
+            "key": "C Major",
+            "bpm": 120,
+            "duration": duration,
+            "chords": [{"start": 0, "end": duration, "label": "C", "confidence": 0.9}],
+        }
+        metadata = directory / "chords.json"
+        metadata.write_text(json.dumps(analysis), encoding="utf-8")
+        lyrics = {
+            "status": "none",
+            "source": "",
+            "language": "",
+            "segments": [],
+            "text": "",
+            "sync_points": [],
+        }
+        lyrics_path = directory / "lyrics.json"
+        lyrics_path.write_text(json.dumps(lyrics), encoding="utf-8")
+        practice = {
+            "version": PRACTICE_VERSION,
+            "tracks": {name: Path(path).name for name, path in tracks.items()},
+            "stems": {},
+            "lyrics": "lyrics.json",
+            "separation": "Spleeter 2stems (CPU)",
+            "separation_mode": model,
+        }
+        (directory / "practice.json").write_text(
+            json.dumps(practice), encoding="utf-8"
+        )
+        return {
+            "action": "practice",
+            "title": source.stem,
+            "audio": tracks["vocal_off_rhythm_on"],
+            "folder": str(directory),
+            "metadata": str(metadata),
+            "analysis": analysis,
+            "tracks": tracks,
+            "stems": {},
+            "lyrics": lyrics,
+            "practice_ready": True,
+            "separation_mode": model,
+            "lyrics_path": str(lyrics_path),
+            "lyrics_override_path": str(directory / "user_lyrics.json"),
+        }
 
-    monkeypatch.setattr(pipeline, "separate", separate)
+    monkeypatch.setattr(pipeline, "prepare_spleeter_practice", prepare)
     return calls
-
-
-@pytest.fixture
-def fake_practice_models(monkeypatch):
-    def guitar(audio, device, report):
-        return audio * 0.1
-
-    monkeypatch.setattr("rhythmokie.engine.practice.rhythm_guitar", guitar)
 
 
 @pytest.fixture

@@ -3,6 +3,8 @@
 Linux အတွက် [Docker image build](01_how_to_build_docker_image.md) နဲ့
 [AppImage build](02_how_to_build_appimage.md) ကို အဆင့်လိုက်လုပ်ပါ။
 Windows portable ZIP အတွက် [Windows build guide](06_windows_build.md) ကို ကြည့်ပါ။
+GPU Support Pack download/verify နဲ့ build လုပ်နည်းကို
+[Support tab & GPU Support Pack](10_support_gpu_pack.md) မှာ ကြည့်ပါ။
 
 ## App ဖွင့်ခြင်း
 
@@ -25,6 +27,9 @@ Windows မှာ ZIP ကို folder တစ်ခုထဲ အပြည့် 
    process လုပ်ပါတယ်။ **Pause after current** နဲ့ ရပ်နိုင်ပြီး **Start / Resume** နဲ့ ပြန်ဆက်နိုင်ပါတယ်။
 3. Ready ဖြစ်တဲ့သီချင်းကို ရွေးပြီး Sing selected နှိပ်ပါ။ သီချင်းတစ်ပုဒ်လုံးရဲ့ chord window
    ဖွင့်ပေးပြီး playback စပါတယ်။ Queue က နောက်သီချင်းကို ဆက်လုပ်နိုင်ပါတယ်။
+   Table row ကို **touch/click ၁ ချက်** နှိပ်ရင် ready သီချင်း play ဖြစ်ပြီး
+   **touch/click ၃ ချက်** နှိပ်ရင် queue/table ထဲကနေ remove (library folder ပါဖျက်) လုပ်ပါတယ်။
+   လက်ရှိ process လုပ်နေတဲ့ သီချင်းကို Cancel current မလုပ်ဘဲ remove မလုပ်နိုင်ပါဘူး။
 4. Local audio သုံးချင်ရင် Local audio tools → Open song → Prepare song လုပ်ပါ။ Local job
    တွေလည်း queue တစ်ခုတည်းထဲ ဝင်ပြီး download/separation တွေနဲ့ တစ်ပုဒ်ချင်း ဆက်တိုက် run ပါတယ်။
 
@@ -43,12 +48,31 @@ Download၊ vocal separation၊ mode render နဲ့ chord analysis တစ်�
 လုပ်ချိန်မှာ သေးငယ်တဲ့ **equalizer visualizer** ကို main window နဲ့ chord/lyrics window နှစ်ခုစလုံးမှာ
 မြင်ရပြီး playback ရပ်ထားချိန်မှာ ငြိမ်နေပါတယ်။
 
+## Audio Output tab နဲ့ Headphone + Speaker တစ်ပြိုင်တည်း
+
+1. **Audio Output** tab မှာ **Output 1** ကို primary device ရွေးပါ။
+2. **Output 2** ကို အခြား device (ဥပမာ speaker သို့မဟုတ် headphone) ရွေးပါ။
+   Default က `Off (single output)` ဖြစ်ပါတယ်။
+3. Output 1 နဲ့ Output 2 အတွက် Volume ကို သီးခြားချိန်ပြီး **Master volume** ကို
+   output အားလုံးအတွက် သုံးပါ။
+4. ရွေးထားတဲ့ device နဲ့ volume တွေကို app မှတ်ထားပြီး device hot-plug ဖြစ်ရင်
+   list ကို refresh လုပ်ပါတယ်။
+5. Headphone နဲ့ speaker ကို room တစ်ခုတည်းမှာ တစ်ပြိုင်တည်းဖွင့်ရင် acoustic echo
+   ဖြစ်နိုင်ပါတယ်။ Bluetooth device latency ကို လက်ရှိ version မှာ manual delay trim
+   မပေးရသေးပါ။ အသေးစိတ်ကို
+   [Audio output & mixer plan](09_audio_output_and_mixer_plan.md) မှာ ကြည့်ပါ။
+6. Tabs အစဉ်က `YouTube queue & library`, `Local audio tools`, `Audio Output`,
+   `WiFi Stream`, `Support`, `About` ဖြစ်ပါတယ်။ **YouTube queue & library** နဲ့
+   **Local audio tools** tab များမှာ playback · lyrics · practice controls များ ပါဝင်ပြီး
+   Audio Output/WiFi Stream/Support/About tab များမှာ သက်ဆိုင်ရာ content ကိုသာ
+   ပြထားပါတယ်။
+
 ## WiFi Stream နဲ့ Android client
 
 1. Main window ရဲ့ **WiFi Stream** tab ကို ဖွင့်ပါ။ App စဖွင့်ကတည်းက stream က **default ON**
    ဖြစ်နေပြီး tab ထဲက checkbox နဲ့ OFF/ON လုပ်နိုင်ပါတယ်။
 2. Tab မှာ တွေ့ရမယ့် **IP address, port, protocol (HTTP + SSE (JSON))** နဲ့
-   QR ကို future Rhythmokie Android client က scan ဖတ်ပြီး အလိုအလျောက် ချိတ်ဆက်နိုင်ပါတယ်။
+   QR ကို Rhythmokie Android client က scan ဖတ်ပြီး အလိုလျောက် ချိတ်ဆက်နိုင်ပါတယ်။
    QR က `http://<ip>:<port>/connect?protocol=http-sse` ဖြစ်ပြီး default port က `8765` ပါ။
    လိုအပ်ရင် port ကို ပြောင်းနိုင်ပါတယ်။
 3. Android client က `/events` (Server-Sent Events, `event: state`, JSON) ကို subscribe လုပ်ပြီး
@@ -61,8 +85,29 @@ Download၊ vocal separation၊ mode render နဲ့ chord analysis တစ်�
    ချက်ချင်းရပ်ပါတယ်။
 
 **About** tab မှာ `R O M  D Y N A M I C S  Co.,Ltd` မှ ဖန်တီးထားကြောင်း၊ CPU default
-Spleeter 2stems model၊ optional NVIDIA CUDA XLANCE MSR GPU models နဲ့ WiFi stream
-အသုံးပြုနည်းတွေကို အတိုချုပ် ဖတ်နိုင်ပါတယ်။
+Spleeter 2stems model၊ optional NVIDIA CUDA XLANCE MSR GPU models၊ WiFi stream၊
+dual audio output နဲ့ နောင်ကျရန် special hardware mixer/recording architecture တွေကို
+ဖတ်နိုင်ပါတယ်။
+
+## Support tab နဲ့ GPU Support Pack
+
+1. **Support** tab ကို ဖွင့်ပါ။ Tab ထဲမှာ `Target: <OS> · GPU ready/not ready` status နဲ့
+   **Download GPU Support Pack** button ကို တွေ့ရပါမယ်။ Status က runtime မှာ တွက်တာပါ—
+   pack ထည့်ထားပြီးလား နဲ့ `nvidia-smi -L` အလုပ်လုပ်လား ပေါ်မူတည်ပါတယ်။
+2. NVIDIA GPU ရှိရင် official NVIDIA driver ကို အရင် install လုပ်ပြီး `nvidia-smi -L`
+   စစ်ပါ။ Linux မှာ CUDA 12.8 ကို ထောက်ပံ့တဲ့ driver လိုပါတယ်။
+3. **Download GPU Support Pack** ကိုနှိပ်ပါ။ Progress bar သုံးခု— Download ZIP,
+   Models (8 XLANCE MSR), NVIDIA CUDA Driver— နဲ့ ဂဏန်း percent တွေကို ကြည့်ပါ။
+   Download ပြီး ZIP SHA-256 နဲ့ file တစ်ခုချင်းစီရဲ့ SHA-256 ကို စစ်ပါတယ်။
+   Pack က ~4.77 GB ဖြစ်လို့ disk free space ~10 GB လိုပါတယ်။
+4. အောင်မြင်သွားရင် **Model** selector ထဲက XLANCE MSR Multi-track/Vocals-only (NVIDIA GPU)
+   options တွေ enable ဖြစ်ပါလိမ့်မယ်။ NVIDIA GPU/driver မရှိရင် pack ကို
+   download/checksum စစ်လို့ရပေမဲ့ status က `GPU not ready` ဆက်ဖြစ်နေပြီး GPU options
+   disable ဖြစ်နေပါမယ်။ Default Spleeter 2stems (CPU) ကို ဆက်သုံးနိုင်ပါတယ်။
+5. Download လုပ်ပြီးနောက် driver ပြောင်းရင် app ကို ပြန်ဖွင့်ပြီး status အသစ်ကို ယူပါ။
+   Windows 11 pack က NVIDIA driver instructions only (~1 KB) ဖြစ်ပြီး Windows portable
+   app ထဲမှာ weights/CUDA runtime ပါပြီးသားပါ။ အသေးစိတ် flow၊ storage path နဲ့
+   pack build/update နည်းကို [10_support_gpu_pack.md](10_support_gpu_pack.md) မှာ ကြည့်ပါ။
 
 Android client app ကို `android_client_app/` ထဲမှာ Kotlin native နဲ့ ပေးထားပါတယ်။
 Debug APK ထုတ်ရန်—
@@ -166,16 +211,20 @@ WAV output၊ `chords.json`၊ `lyrics.json`၊ `practice.json` နဲ့ `user_
   SHA-256 စစ်ထားတဲ့ weights ~78.6 MB ဖြစ်ပါတယ်။ TensorFlow/Spleeter package ထပ်မလိုပါ။
 - Official [Ultimate Vocal Remover GUI source](https://github.com/Anjok07/ultimatevocalremovergui)
   ရဲ့ headless inference ကို XLANCE MSR modes အတွက် app ထဲ ပေါင်းစပ်ထားပါတယ် (UVR6 code, MIT license)။
-- Bundled XLANCE MSR weights က UVR catalog မှာ MIT license ထုတ်ဖော်ထားတဲ့ 8 models ဖြစ်ပါတယ်။
+- XLANCE MSR weights က UVR catalog မှာ MIT license ထုတ်ဖော်ထားတဲ့ 8 models ဖြစ်ပါတယ်။
   အမည်နဲ့ license detail ကို `readme/05_ai_models.md` မှာ ကြည့်ပါ။
 - Studio ရဲ့ **Model** selector မှာ Spleeter 2stems (CPU default), 8-stem Multi-track (NVIDIA GPU)
   နဲ့ Vocals-only (NVIDIA GPU) ကို ရွေးနိုင်ပါတယ်။ XLANCE MSR mode နှစ်ခုလုံးက NVIDIA CUDA
   GPU ကို မဖြစ်မနေလိုပြီး CPU fallback မရှိပါ။ Vocals-only က Vocal model တစ်ခုတည်း run
   ပြီး ကျန်အသံကို `Instrumental` အဖြစ်တွက်ပေးပါတယ်။
-- AppImage/Windows portable မှာ Spleeter CPU weights (~78.6 MB) နဲ့ XLANCE MSR GPU weights
-  (~1.64 GB) နှစ်မျိုးလုံးပါဝင်တာကြောင့် offline separation ရနိုင်ပြီး model ထပ်ဒေါင်းလုဒ်
-  လုပ်စရာမလိုပါ။ Linux AppImage မှာ CUDA runtime ပါလို့ download အရွယ် ~5 GB ဖြစ်ပါတယ်။
-  Source setup မှာ ပထမခွဲချိန် လိုအပ်တဲ့ model cache ကိုသာ download လုပ်ပါတယ်။
+- Base AppImage မှာ Spleeter CPU weights (~78.6 MB) ပဲပါပြီး GPU stack မပါပါဘူး။
+  **Support** tab က **Download GPU Support Pack** နဲ့ OS အလိုက် models 8 ခုနဲ့ CUDA runtime
+  wheels ကို download/checksum verify လုပ်ပြီးမှ GPU models ကို ရွေးနိုင်ပါတယ်။
+  Pack install ပြီးသားဖြစ်ပေမဲ့ NVIDIA GPU/driver မရှိရင် GPU option ကို မဖွင့်ပါဘူး။
+  Windows portable build မှာတော့ weights/CUDA runtime ပါပြီးသားဖြစ်ပြီး Support tab
+  Windows 11 pack က instructions only ဖြစ်ပါတယ်။ Source setup မှာ ပထမခွဲချိန်
+  လိုအပ်တဲ့ model cache ကိုသာ download လုပ်ပါတယ်။ အသေးစိတ်ကို
+  [10_support_gpu_pack.md](10_support_gpu_pack.md) မှာ ကြည့်ပါ။
 - Builder ကို ပြန်တည်ဆောက်ရန် repository root မှာ—
 
   ```bash

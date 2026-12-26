@@ -3,6 +3,7 @@
 import json
 import math
 import re
+import shutil
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -101,9 +102,7 @@ class Library:
     def enqueue(
         self, text: str, model: str = DEFAULT_MODEL, device: str = DEFAULT_DEVICE
     ) -> tuple[int, int]:
-        from rhythmokie.engine.separator import MODELS
-
-        if model not in (*MODELS, *SPLEETER_MODELS, *UVR_MODELS) or device not in DEVICES:
+        if model not in (*SPLEETER_MODELS, *UVR_MODELS) or device not in DEVICES:
             raise ValueError("Unsupported model or device.")
         device = force_device(model, device)
         videos = []
@@ -144,12 +143,10 @@ class Library:
         if "status" in fields and fields["status"] not in STATUSES:
             raise ValueError("Unknown queue status.")
         if "model" in fields or "device" in fields:
-            from rhythmokie.engine.separator import MODELS
-
             current = self.get(song_id)
             model = fields.get("model", current["model"])
             device = fields.get("device", current["device"])
-            if model not in (*MODELS, *SPLEETER_MODELS, *UVR_MODELS):
+            if model not in (*SPLEETER_MODELS, *UVR_MODELS):
                 raise ValueError("Unsupported model.")
             if device not in DEVICES:
                 raise ValueError("Unsupported device.")
@@ -162,6 +159,31 @@ class Library:
             )
             if cursor.rowcount != 1:
                 raise ValueError("Song is no longer in this library.")
+
+    def remove(self, song_id: str) -> dict:
+        """Remove a song from the library and delete its library folder."""
+        song = self.get(song_id)
+        folder = self.song_directory(song)
+        with self.connect() as db:
+            cursor = db.execute("DELETE FROM songs WHERE id = ?", (song_id,))
+            if cursor.rowcount != 1:
+                raise ValueError("Song is no longer in this library.")
+        try:
+            resolved = folder.resolve()
+            library_root = self.root.resolve()
+            songs_root = (library_root / "songs").resolve()
+        except OSError:
+            resolved = None
+        if (
+            resolved is not None
+            and resolved != songs_root
+            and resolved.is_relative_to(songs_root)
+        ):
+            if resolved.is_dir():
+                shutil.rmtree(resolved, ignore_errors=True)
+            elif resolved.exists():
+                resolved.unlink(missing_ok=True)
+        return song
 
     def path(self, relative: str) -> Path:
         if not relative:

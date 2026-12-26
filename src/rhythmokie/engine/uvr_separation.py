@@ -177,14 +177,13 @@ def separate_instruments(
     device: str = "cuda",
     target_stems: tuple[str, ...] | None = None,
 ) -> dict[str, Path]:
-    """Run selected bundled UVR models on the required NVIDIA CUDA GPU."""
-    from uvr6.cli import main as uvr_main
-
+    """Run selected UVR models on the required NVIDIA CUDA GPU from the support pack."""
     source = Path(source).resolve(strict=True)
     if not source.is_file():
         raise ValueError("Select an audio file.")
     progress_update(report, 0, "Checking XLANCE MSR models on NVIDIA CUDA…")
     _select_device(device, report)
+    from uvr6.cli import main as uvr_main
     root = models_dir()
     data = _catalog()
     models = data["models"]

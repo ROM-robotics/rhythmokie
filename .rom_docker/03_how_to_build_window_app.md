@@ -38,12 +38,23 @@ ZIP ကို folder တစ်ခုထဲ အပြည့်ဖြည်ပြ�
 `_internal` folder ကို executable ဘေးမှာထားပါ။
 
 ZIP ထဲမှာ FFmpeg/ffprobe 7.1.1၊ Padauk fonts၊ Spleeter 2stems CPU models (~78.6 MB)၊
-UVR6 XLANCE MSR GPU models (~1.64 GB) နဲ့ licenses ပါပါတယ်။ Build script က WiFi Stream/QR
-modules တွေကိုလည်း PyInstaller bundle ထဲ ထည့်ထားပြီး stream က default ON / port 8765 ပါ။
-Download URL/revision နဲ့
+UVR6 XLANCE MSR GPU models (~1.64 GB)၊ CUDA 12.8 PyTorch/Torchaudio runtime နဲ့
+licenses တွေ ပါပါတယ်။ Build script က WiFi Stream/QR၊ Support tab နဲ့ `gpu_support.json`
+တွေကိုလည်း PyInstaller bundle ထဲ ထည့်ထားပြီး stream က default ON / port 8765 ပါ။
+PyInstaller bundle ပြီးရင် `prune_bundle.py` က header files၊ test folders၊ `triton`၊
+`nvidia-cusolver` နဲ့ မလိုတဲ့ PySide6 modules တွေကို ဖျက်ပြီး portable ZIP ကို
+ပိုသေးအောင် လုပ်ပါတယ်။ Download URL/revision နဲ့
 SHA-256 hash တွေကို `prepare_spleeter_assets.py`၊ `prepare_uvr_assets.py`၊ model catalogs နဲ့
 [build_windows.py](../scripts/build_windows.py) မှာ pin ထားပါတယ်။
 ပြည့်စုံတဲ့ verified resource files ရှိရင် ပြန် download မလုပ်ပါ။
+
+Windows portable ZIP မှာ XLANCE weights နဲ့ CUDA runtime ပါပြီးသားဖြစ်လို့ Support tab ရဲ့
+**Windows 11 GPU Support Pack** က NVIDIA driver လမ်းညွှန် (instructions only၊ ~1 KB)
+သာ ပါပြီး CUDA wheels/models ထပ်မပို့ပါဘူး။ Support tab ရဲ့ runtime status က
+`nvidia-smi -L` နဲ့ NVIDIA driver ကို စစ်ပြီး pack install ပြီး + driver အဆင်ပြေမှ
+`GPU ready` ဖြစ်ပါတယ်။ NVIDIA GPU/driver မရှိရင် `GPU not ready` ပြပြီး XLANCE MSR
+options တွေ disable ဖြစ်နေပါမယ်။ Support tab အသေးစိတ်ကို
+[10_support_gpu_pack.md](../readme/10_support_gpu_pack.md) မှာ ကြည့်ပါ။
 
 Song files၊ lyrics/chords နဲ့ library database ကို ZIP ထဲ မထည့်ပါ။
 Library နဲ့ user-imported lyrics/chords က user ရဲ့ computer ပေါ်မှာပဲ ရှိပါတယ်။ AI weights

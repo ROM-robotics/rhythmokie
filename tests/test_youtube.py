@@ -46,11 +46,10 @@ def test_prepare_saves_ready_song_and_does_not_repeat(
     song,
     tmp_path,
     monkeypatch,
-    fake_separator,
-    fake_practice_models,
+    fake_spleeter_practice,
 ):
     library = Library(tmp_path / "library")
-    library.enqueue(URL, model="htdemucs", device="cpu")
+    library.enqueue(URL)
     downloads = []
 
     def download(url, directory, report):
@@ -65,12 +64,12 @@ def test_prepare_saves_ready_song_and_does_not_repeat(
     assert library.get("aaaaaaaaaaa")["status"] == "ready"
     assert result["analysis"]["duration"] == 1
     assert prepare.prepare_song(library.root, "aaaaaaaaaaa", lambda _: None) == result
-    assert len(downloads) == len(fake_separator) == 1
+    assert len(downloads) == len(fake_spleeter_practice) == 1
 
 
 def test_download_failure_keeps_item_for_retry(tmp_path, monkeypatch):
     library = Library(tmp_path)
-    library.enqueue(URL, model="htdemucs")
+    library.enqueue(URL)
 
     def fail(*args):
         raise RuntimeError("Network unavailable")
@@ -86,11 +85,10 @@ def test_retry_reuses_downloaded_audio(
     song,
     tmp_path,
     monkeypatch,
-    fake_separator,
-    fake_practice_models,
+    fake_spleeter_practice,
 ):
     library = Library(tmp_path)
-    library.enqueue(URL, model="htdemucs")
+    library.enqueue(URL)
     target = library.root / "songs" / "aaaaaaaaaaa" / "source.wav"
     target.parent.mkdir(parents=True)
     shutil.copy2(song, target)

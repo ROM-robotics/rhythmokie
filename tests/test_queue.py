@@ -43,7 +43,7 @@ def controller(tmp_path, monkeypatch):
     app = QApplication.instance() or QApplication([])
     monkeypatch.setattr("rhythmokie.ui.queue.JobRunner", FakeRunner)
     queue = QueueController(tmp_path)
-    queue.add("https://youtu.be/aaaaaaaaaaa\nhttps://youtu.be/bbbbbbbbbbb", "htdemucs", "cpu")
+    queue.add("https://youtu.be/aaaaaaaaaaa\nhttps://youtu.be/bbbbbbbbbbb", "spleeter-2stems", "cpu")
     yield app, queue
     queue.close()
     app.processEvents()
@@ -105,7 +105,7 @@ def test_local_job_blocks_queue_start(controller):
 def test_retry_can_change_unavailable_device(controller):
     app, queue = controller
     queue.library.update("aaaaaaaaaaa", status="failed", device="cuda")
-    queue.retry("aaaaaaaaaaa", "htdemucs", "cpu")
+    queue.retry("aaaaaaaaaaa", "spleeter-2stems", "cpu")
     song = queue.library.get("aaaaaaaaaaa")
     assert song["device"] == "cpu" and song["status"] == "queued"
 

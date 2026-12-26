@@ -273,11 +273,6 @@ def test_pipeline_routes_uvr_model_to_uvr_practice_only(song, tmp_path, monkeypa
         return {"action": "practice", "folder": str(directory), "practice_ready": True}
 
     monkeypatch.setattr(pipeline, "prepare_uvr_practice", run)
-    monkeypatch.setattr(
-        pipeline,
-        "separate",
-        lambda *args: (_ for _ in ()).throw(AssertionError("Demucs should not run")),
-    )
     result = pipeline.run(
         song,
         tmp_path / "out",

@@ -94,10 +94,61 @@ APPIMAGE_EXTRACT_AND_RUN=1 ./build/Rhythmokie-Ubuntu-22.04-x86_64.AppImage
 ```
 
 User ရဲ့ lyrics/chords၊ song library နဲ့ downloaded songs တွေကို **image/AppImage ထဲ
-မထည့်ပါ**။ အဲဒီ data တွေက user computer ပေါ်မှာပဲ သိမ်းပါတယ်။ UVR6 XLANCE MSR model weights
-နဲ့ လိုင်စင် notices တွေကတော့ builder image မှတစ်ဆင့် AppImage ထဲပါဝင်ပါတယ်။ Spleeter
-2stems CPU weights (~78.6 MB) နဲ့ UVR6 XLANCE MSR GPU weights (~1.64 GB) နှစ်မျိုးလုံးပါဝင်ပြီး
-packaged app မှာ model weights ကို ပထမ run အချိန် ထပ် download လုပ်စရာမလိုပါ။
+မထည့်ပါ**။ အဲဒီ data တွေက user computer ပေါ်မှာပဲ သိမ်းပါတယ်။ Base AppImage မှာ Spleeter
+2stems CPU weights (~78.6 MB) နဲ့ CPU-only audio modules ပဲပါပြီး XLANCE MSR models 8 ခုနဲ့
+NVIDIA CUDA runtime wheels တွေကို မထည့်တော့ပါ။ Build က Torch/Torchaudio/`nvidia`/`triton`
+modules တွေကို PyInstaller မှာ exclude လုပ်ပြီး `prune_bundle.py` နဲ့ header files၊ test
+folders၊ `triton`၊ `nvidia-cusolver` နဲ့ မလိုတဲ့ PySide6 modules တွေကို ဖျက်ပေးပါတယ်။
+App ထဲက **Support → Download GPU Support Pack** ကနေ OS အလိုက် ZIP ကို
+download/checksum verify လုပ်ပြီးမှ GPU models နှစ်ခုကို ရွေးနိုင်ပါတယ်။ NVIDIA GPU/driver
+မရှိရင် GPU mode ကို မဖွင့်ပါဘူး။ Windows portable build မှာတော့ XLANCE weights/CUDA
+runtime ကို bundle ထဲ ထည့်ထားပါတယ်။
+
+## GPU Support Pack ZIP ဖန်တီးခြင်း
+
+Base AppImage မှာ Spleeter CPU အပြင် GPU stack မပါတော့ဘဲ XLANCE MSR GPU feature ကို
+Support tab က **Download GPU Support Pack** နဲ့ ထည့်ပေးပါတယ်။ OS အလိုက် ZIP တွေကို
+အောက်က command နဲ့ ဖန်တီးပါ—
+
+```bash
+cd ~/Desktop/Git/rhythmokie
+bash .rom_docker/prepare_torch_cache.sh ubuntu22 ubuntu26
+python3 .rom_docker/prepare_uvr_assets.py \
+  --source . --destination .rom_docker/dl/gpu-support/assets/uvr
+python3 .rom_docker/build_gpu_support_packs.py \
+  --platforms ubuntu22 ubuntu26 windows11
+```
+
+လိုအပ်တဲ့ input တွေ—
+
+- `.rom_docker/torch-wheels/ubuntu22/` နဲ့ `.rom_docker/torch-wheels/ubuntu26/` — verified
+  CUDA wheels (torch/torchaudio + `nvidia-*` + dependencies); cache ရှိပြီးသားဆိုရင်
+  `prepare_torch_cache.sh` က ပြန် download မလုပ်ပါ။
+- `.rom_docker/dl/gpu-support/assets/uvr/` — XLANCE MSR `.ckpt` 8 ခုနဲ့ licenses/catalog။
+- Python 3.11+ (pack builder က stdlib `zipfile`/`hashlib` သာ သုံးပါတယ်)။
+
+Output က `.rom_docker/dl/gpu-support/` ထဲမှာ—
+
+- `Rhythmokie-GPU-Support-Ubuntu22.04.zip` နဲ့ `.zip.sha256`
+- `Rhythmokie-GPU-Support-Ubuntu26.04.zip` နဲ့ `.zip.sha256`
+- `Rhythmokie-GPU-Support-Windows11.zip` နဲ့ `.zip.sha256` (instructions only)
+- Ubuntu pack တစ်ခုလျှင် ~4.77 GB ဖြစ်ပြီး Windows pack က ~1 KB ပါ။
+
+Script က `src/rhythmokie/resources/gpu_support.json` ထဲမှာ `filename`, `label`, `size`,
+`sha256`, `instruction_only` တွေကို အလိုလျောက် update လုပ်ပြီး ရှိပြီးသား `url` ကို
+ထိန်းထားပါတယ်။ ZIP တွေကို Google Drive စသည်တို့မှာ တင်ပြီး `gpu_support.json` ထဲက
+OS အလိုက် `url` တန်ဖိုးများကို ထည့်ပါ။ Google Drive file share link
+(`/file/d/<id>/view?usp=sharing`) ကို app က runtime မှာ direct download URL အဖြစ်
+ပြောင်းပေးပါတယ်။ Config ပြင်ပြီးရင် AppImage/Windows ZIP ကို ပြန် build ရပါမယ်။
+Rebuild မလုပ်ဘဲ URL/SHA-256/size ကို စမ်းချင်ရင် `RHYTHMOKIE_GPU_SUPPORT_URL*`၊
+`RHYTHMOKIE_GPU_SUPPORT_SHA256*`၊ `RHYTHMOKIE_GPU_SUPPORT_SIZE*` environment variables
+တွေကို သုံးနိုင်ပါတယ်။
+
+ZIP ထဲမှာ `manifest.json` နဲ့ file တစ်ခုချင်း SHA-256 ပါပြီး app က download လုပ်ချိန်
+ZIP checksum နဲ့ file checksum အားလုံးကို စစ်ဆေးမှာ ဖြစ်ပါတယ်။ Pack install လုပ်တဲ့
+user data path၊ env override၊ checksum flow နဲ့ ပြဿနာဖြေရှင်းခြင်းကို
+[10_support_gpu_pack.md](../readme/10_support_gpu_pack.md) မှာ အသေးစိတ်ကြည့်ပါ။
+`.rom_docker/dl/` က `.gitignore` မှာ ignore ထားလို့ 4.77 GB ZIP တွေ git မတက်ပါ။
 
 Build script က source dependency/model inputs နဲ့ image manifest မကိုက်ရင် image ပြန် build
 လုပ်ဖို့ ပြောပြီး packaging မစခင် ရပ်ပါမယ်။ UI/source သီးသန့်ပြောင်းတာကတော့ source mount

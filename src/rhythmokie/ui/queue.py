@@ -143,6 +143,15 @@ class QueueController(QObject):
         if self.running and not self.active_id and not self.active_task:
             self._advance()
 
+    def remove_song(self, song_id: str) -> dict:
+        if self.active_id == song_id:
+            raise RuntimeError(
+                "Currently processing song cannot be removed. Cancel current first."
+            )
+        song = self.library.remove(song_id)
+        self.changed.emit()
+        return song
+
     def cancel_current(self) -> None:
         if self.active_id or self.active_task:
             self.runner.cancel()

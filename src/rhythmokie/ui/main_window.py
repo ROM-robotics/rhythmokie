@@ -4,27 +4,28 @@ from pathlib import Path
 
 from PySide6.QtCore import QSettings, QStandardPaths, Qt, QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
+from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
     QGridLayout,
     QHBoxLayout,
     QLabel,
-    QLayout,
     QLineEdit,
     QMainWindow,
     QMessageBox,
     QProgressBar,
     QPushButton,
-    QScrollArea,
+    QSizePolicy,
     QSlider,
     QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
+from rhythmokie import support
 from rhythmokie.engine.lyrics import empty_lyrics
+from rhythmokie.engine.mixer import LayerSpec
 from rhythmokie.engine.model_ids import (
     DEFAULT_DEVICE,
     SPLEETER_MODEL,
@@ -37,12 +38,14 @@ from rhythmokie.engine.sheet_alignment import sheet_timeline
 from rhythmokie.storage import safe_folder_name
 from rhythmokie.stream import build_playback_state
 from rhythmokie.ui.about_tab import AboutTab
+from rhythmokie.ui.audio_engine import AudioEngine
 from rhythmokie.ui.equalizer import EqualizerWidget
 from rhythmokie.ui.jobs import JobRunner
 from rhythmokie.ui.library_panel import LibraryPanel
 from rhythmokie.ui.song_sheet import SongSheetWindow
 from rhythmokie.ui.stem_controls import StemControls
 from rhythmokie.ui.stream_tab import StreamTab
+from rhythmokie.ui.support_tab import SupportTab
 from rhythmokie.ui.theme import ProfileBackground, apply_theme
 
 
@@ -51,12 +54,20 @@ def clock_time(seconds: float) -> str:
     return f"{seconds // 60:02d}:{seconds % 60:02d}"
 
 
+def _setting_int(settings: QSettings, key: str, default: int, minimum: int, maximum: int) -> int:
+    try:
+        value = int(settings.value(key, default))
+    except (TypeError, ValueError):
+        value = default
+    return max(minimum, min(maximum, value))
+
+
 class MainWindow(QMainWindow):
     def __init__(self, library_root: Path | None = None):
         super().__init__()
         self.setWindowTitle("Rhythmokie — Vocal & Rhythm Studio")
-        self.resize(1180, 980)
-        self.setMinimumSize(640, 560)
+        self.resize(1280, 760)
+        self.setMinimumSize(960, 650)
         apply_theme()
         self.source: Path | None = None
         self.last_folder: Path | None = None
@@ -65,6 +76,7 @@ class MainWindow(QMainWindow):
         self._queue_busy = False
         self._busy_active = False
         self._playing_state = False
+        self._gpu_ready = False
         self._last_percent = 0.0
         self._status_message = "Ready · Audio stays on this computer."
         self._current_result: dict | None = None
@@ -74,11 +86,22 @@ class MainWindow(QMainWindow):
         self._upgrade_id = None
         self._upgrade_failed: set[str] = set()
         self._lyrics_target: dict | None = None
-        self._stem_players: dict[str, QMediaPlayer] = {}
-        self._stem_outputs: dict[str, QAudioOutput] = {}
+        self._stem_players: dict[str, str] = {}
+        self._stem_outputs: dict[str, str] = {}
         self._stem_buttons: dict[str, QPushButton] = {}
         self._stem_paths: dict[str, str] = {}
         self._updating_stem_checks = False
+        self._output_refreshing = False
+        settings = QSettings()
+        self._output_primary_id = str(settings.value("audio/primary_device", "") or "")
+        self._output_secondary_id = str(settings.value("audio/secondary_device", "") or "")
+        self._output_primary_volume = _setting_int(
+            settings, "audio/primary_volume", 100, 0, 100
+        )
+        self._output_secondary_volume = _setting_int(
+            settings, "audio/secondary_volume", 100, 0, 100
+        )
+        self._master_volume = _setting_int(settings, "audio/master_volume", 80, 0, 100)
         self.song_window: SongSheetWindow | None = None
         default_library = (
             Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.MusicLocation))
@@ -102,33 +125,26 @@ class MainWindow(QMainWindow):
             lambda message: self._status(f"Cannot load song sheet: {message}")
         )
         self.lyrics_runner.finished.connect(self._lyrics_finished)
-        self.player = QMediaPlayer(self)
-        self.audio_output = QAudioOutput(self)
-        self.audio_output.setVolume(0.8)
-        self.player.setAudioOutput(self.audio_output)
-        self.player.positionChanged.connect(self._position_changed)
-        self.player.durationChanged.connect(self._duration_changed)
-        self.player.playbackStateChanged.connect(self._playback_changed)
-        self.player.errorOccurred.connect(self._playback_error)
-        self.player.mediaStatusChanged.connect(self._media_status_changed)
+        self.audio_engine = AudioEngine(self)
+        self.player = self.audio_engine
+        self.audio_engine.set_master_volume(self._master_volume / 100.0)
+        self.audio_engine.positionChanged.connect(self._position_changed)
+        self.audio_engine.durationChanged.connect(self._duration_changed)
+        self.audio_engine.playbackStateChanged.connect(self._playback_changed)
+        self.audio_engine.errorOccurred.connect(self._playback_error)
         self._build_ui()
+        self.audio_engine.outputsChanged.connect(self._refresh_audio_outputs)
+        self._refresh_audio_outputs()
         self._set_busy(False)
         self._update_stream_state()
 
     def _build_ui(self) -> None:
         root = ProfileBackground()
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
-        scroll.setWidget(root)
-        scroll.setStyleSheet("QScrollArea { border: 0; }")
-        self.setCentralWidget(scroll)
+        self.setCentralWidget(root)
         layout = QVBoxLayout(root)
         self.root_layout = layout
-        root.setMaximumWidth(1800)
-        layout.setSizeConstraint(QLayout.SizeConstraint.SetMinimumSize)
-        layout.setContentsMargins(20, 18, 20, 18)
-        layout.setSpacing(14)
+        layout.setContentsMargins(10, 8, 10, 8)
+        layout.setSpacing(6)
         title = QLabel("Rhythmokie")
         title.setObjectName("title")
         title_row = QHBoxLayout()
@@ -145,10 +161,13 @@ class MainWindow(QMainWindow):
         title_row.addWidget(self.english_lyrics_search_button)
         layout.addLayout(title_row)
         self.source_tabs = QTabWidget()
-        self.source_tabs.setMinimumHeight(270)
+        self.source_tabs.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         local = QWidget()
         local_layout = QVBoxLayout(local)
-        local_layout.setContentsMargins(8, 12, 8, 8)
+        local_layout.setContentsMargins(8, 8, 8, 6)
+        local_layout.setSpacing(6)
+        self.local_page = local
+        self.local_page_layout = local_layout
 
         file_row = QHBoxLayout()
         self.file_label = QLabel("သီချင်းတစ်ပုဒ် ရွေးပြီး စတင်ပါ / Choose an audio file")
@@ -206,10 +225,7 @@ class MainWindow(QMainWindow):
         local_layout.addWidget(self.prepare_button)
         self.library_panel = LibraryPanel(
             self._library_root,
-            lambda: (
-                self.model.currentData(),
-                force_device(self.model.currentData(), self.device.currentData()),
-            ),
+            self._library_model_options,
             self,
         )
         self.library_panel.song_selected.connect(self._library_song_selected)
@@ -224,11 +240,24 @@ class MainWindow(QMainWindow):
         self.backup_button = self.library_panel.backup_button
         self.data_backup_button = self.library_panel.backup_button
         self.restore_button = self.library_panel.restore_button
-        self.source_tabs.addTab(self.library_panel, "YouTube queue & library")
+        self.library_page = QWidget()
+        self.library_page_layout = QVBoxLayout(self.library_page)
+        self.library_page_layout.setContentsMargins(0, 0, 0, 0)
+        self.library_page_layout.setSpacing(6)
+        self.library_page_layout.addWidget(self.library_panel, 1)
+        self.source_tabs.addTab(self.library_page, "YouTube queue & library")
         self.source_tabs.addTab(local, "Local audio tools")
-        self.source_tabs.currentChanged.connect(self._update_song_controls)
-        layout.addWidget(self.source_tabs)
+        self.source_tabs.currentChanged.connect(self._on_source_tab_changed)
+        layout.addWidget(self.source_tabs, 1)
 
+        self.playback_panel = QWidget()
+        self.playback_panel.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum
+        )
+        playback_layout = QVBoxLayout(self.playback_panel)
+        playback_layout.setContentsMargins(0, 0, 0, 0)
+        playback_layout.setSpacing(4)
+        self.playback_layout = playback_layout
         controls = QHBoxLayout()
         self.vocal_button = QPushButton("Vocal: Off")
         self.vocal_button.setCheckable(True)
@@ -244,9 +273,9 @@ class MainWindow(QMainWindow):
         self.sing_button.clicked.disconnect()
         self.sing_button.clicked.connect(self._sing_selected)
         for button in (self.vocal_button, self.rhythm_button, self.sing_button):
-            button.setMinimumHeight(48)
+            button.setMinimumHeight(30)
             controls.addWidget(button, 1)
-        layout.addLayout(controls)
+        playback_layout.addLayout(controls)
 
         sheet_row = QHBoxLayout()
         self.lyrics_url = QLineEdit()
@@ -262,10 +291,10 @@ class MainWindow(QMainWindow):
         sheet_row.addWidget(self.lyrics_url, 1)
         sheet_row.addWidget(self.load_sheet_button)
         sheet_row.addWidget(self.clear_sheet_button)
-        layout.addLayout(sheet_row)
+        playback_layout.addLayout(sheet_row)
         self.sheet_target = QLabel("Chords / lyrics link ထည့်ရန် သီချင်းတစ်ပုဒ်ကို အရင်ဖွင့်ပါ။")
         self.sheet_target.setTextFormat(Qt.TextFormat.PlainText)
-        layout.addWidget(self.sheet_target)
+        self.sheet_target.setWordWrap(True)
 
         progress_row = QHBoxLayout()
         self.progress = QProgressBar()
@@ -273,15 +302,20 @@ class MainWindow(QMainWindow):
         self.progress.setValue(0)
         self.progress.setTextVisible(True)
         self.progress.setFormat("%p%")
+        self.progress.setFixedHeight(18)
         progress_row.addWidget(self.progress, 1)
         self.cancel_button = QPushButton("Cancel")
         self.cancel_button.clicked.connect(self._cancel_active)
         progress_row.addWidget(self.cancel_button)
-        layout.addLayout(progress_row)
+        playback_layout.addLayout(progress_row)
         self.status = QLabel(self._status_message)
         self.status.setWordWrap(True)
         self.status.setTextFormat(Qt.TextFormat.PlainText)
-        layout.addWidget(self.status)
+        info_row = QHBoxLayout()
+        info_row.setSpacing(8)
+        info_row.addWidget(self.sheet_target, 1)
+        info_row.addWidget(self.status, 1)
+        playback_layout.addLayout(info_row)
 
         playback_row = QHBoxLayout()
         self.track = QComboBox()
@@ -298,7 +332,7 @@ class MainWindow(QMainWindow):
         self.folder_button = QPushButton("Open exports")
         self.folder_button.clicked.connect(self._open_folder)
         playback_row.addWidget(self.folder_button)
-        layout.addLayout(playback_row)
+        playback_layout.addLayout(playback_row)
         seek_row = QHBoxLayout()
         self.time = QLabel("00:00 / 00:00")
         seek_row.addWidget(self.time)
@@ -306,14 +340,98 @@ class MainWindow(QMainWindow):
         self.seek.setRange(0, 0)
         self.seek.sliderReleased.connect(lambda: self.player.setPosition(self.seek.value()))
         seek_row.addWidget(self.seek, 1)
-        seek_row.addWidget(QLabel("Volume"))
+        playback_layout.addLayout(seek_row)
+
+        self.audio_output_page = QWidget()
+        audio_output_layout = QVBoxLayout(self.audio_output_page)
+        audio_output_layout.setContentsMargins(8, 8, 8, 6)
+        audio_output_layout.setSpacing(6)
+        audio_title = QLabel("Audio Output")
+        audio_title.setStyleSheet("font-size: 18px; font-weight: 700;")
+        audio_output_layout.addWidget(audio_title)
+        audio_description = QLabel(
+            "Output 1 နဲ့ Output 2 ကို သီးခြားရွေးပြီး headphone နဲ့ speaker ကို "
+            "တစ်ပြိုင်တည်း နားထောင်နိုင်ပါတယ်။ Device တစ်ခုချင်းစီအတွက် Volume နဲ့ "
+            "master Volume ကို ဒီ tab မှာ ချိန်နိုင်ပါတယ်။"
+        )
+        audio_description.setWordWrap(True)
+        audio_output_layout.addWidget(audio_description)
+        audio_card = QWidget()
+        audio_card.setObjectName("card")
+        output_layout = QVBoxLayout(audio_card)
+        output_layout.setContentsMargins(12, 8, 12, 8)
+        output_layout.setSpacing(6)
+        output_grid = QGridLayout()
+        output_grid.setHorizontalSpacing(8)
+        output_grid.setVerticalSpacing(8)
+        output_grid.addWidget(QLabel("Output 1"), 0, 0)
+        self.primary_output = QComboBox()
+        self.primary_output.setObjectName("primaryOutput")
+        self.primary_output.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.primary_output.setMinimumContentsLength(18)
+        self.primary_output.setToolTip("Primary audio output device")
+        output_grid.addWidget(self.primary_output, 0, 1)
+        output_grid.addWidget(QLabel("Vol"), 0, 2)
+        self.primary_output_volume = QSlider(Qt.Orientation.Horizontal)
+        self.primary_output_volume.setObjectName("primaryOutputVolume")
+        self.primary_output_volume.setRange(0, 100)
+        self.primary_output_volume.setValue(self._output_primary_volume)
+        self.primary_output_volume.setMaximumWidth(120)
+        self.primary_output_volume.setToolTip("Volume for output 1")
+        output_grid.addWidget(self.primary_output_volume, 0, 3)
+        output_grid.addWidget(QLabel("Output 2"), 1, 0)
+        self.secondary_output = QComboBox()
+        self.secondary_output.setObjectName("secondaryOutput")
+        self.secondary_output.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.secondary_output.setMinimumContentsLength(18)
+        self.secondary_output.setToolTip(
+            "Optional second device for simultaneous headphone + speaker playback"
+        )
+        output_grid.addWidget(self.secondary_output, 1, 1)
+        output_grid.addWidget(QLabel("Vol"), 1, 2)
+        self.secondary_output_volume = QSlider(Qt.Orientation.Horizontal)
+        self.secondary_output_volume.setObjectName("secondaryOutputVolume")
+        self.secondary_output_volume.setRange(0, 100)
+        self.secondary_output_volume.setValue(self._output_secondary_volume)
+        self.secondary_output_volume.setMaximumWidth(120)
+        self.secondary_output_volume.setToolTip("Volume for output 2")
+        output_grid.addWidget(self.secondary_output_volume, 1, 3)
+        output_grid.setColumnStretch(1, 1)
+        output_layout.addLayout(output_grid)
+        master_row = QHBoxLayout()
+        master_row.addWidget(QLabel("Master volume"))
         self.volume = QSlider(Qt.Orientation.Horizontal)
         self.volume.setRange(0, 100)
-        self.volume.setValue(80)
-        self.volume.setMaximumWidth(120)
+        self.volume.setValue(self._master_volume)
+        self.volume.setToolTip("Master volume for all selected outputs")
         self.volume.valueChanged.connect(self._set_volume)
-        seek_row.addWidget(self.volume)
-        layout.addLayout(seek_row)
+        master_row.addWidget(self.volume, 1)
+        output_layout.addLayout(master_row)
+        self.output_status = QLabel("Audio output: system default")
+        self.output_status.setObjectName("outputStatus")
+        self.output_status.setWordWrap(True)
+        self.output_status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        output_layout.addWidget(self.output_status)
+        audio_output_layout.addWidget(audio_card)
+        audio_hint = QLabel(
+            "Shared PCM blocks ကို device တစ်ခုချင်းစီဆီ ပို့ပြီး Volume ကို သီးခြားချိန်ထားပါတယ်။ "
+            "Bluetooth device latency နဲ့ room echo ကို သတိထားပါ။ Special hardware/USB "
+            "interface input channel များနဲ့ multitrack recording အတွက် architecture ကို "
+            "About tab နဲ့ readme/09_audio_output_and_mixer_plan.md မှာ ရှင်းပြထားပါတယ်။"
+        )
+        audio_hint.setWordWrap(True)
+        audio_hint.setObjectName("muted")
+        audio_output_layout.addWidget(audio_hint)
+        audio_output_layout.addStretch(1)
+        self.primary_output.currentIndexChanged.connect(self._output_selection_changed)
+        self.secondary_output.currentIndexChanged.connect(self._output_selection_changed)
+        self.primary_output_volume.valueChanged.connect(self._output_volume_changed)
+        self.secondary_output_volume.valueChanged.connect(self._output_volume_changed)
+        self.source_tabs.addTab(self.audio_output_page, "Audio Output")
 
         self.stem_controls = StemControls(
             hint="Choose which separated tracks to hear. Active buttons are highlighted."
@@ -322,21 +440,57 @@ class MainWindow(QMainWindow):
         self._stem_buttons = self.stem_controls.buttons
         self.stem_panel = self.stem_controls
         self.stem_hint = self.stem_controls.hint
-        layout.addWidget(self.stem_panel)
+        playback_layout.addWidget(self.stem_panel)
         self.stream_tab = StreamTab(self)
         self.source_tabs.addTab(self.stream_tab, "WiFi Stream")
+        self.support_tab = SupportTab(self)
+        self.support_tab.gpu_ready_changed.connect(self._refresh_gpu_support)
+        self.source_tabs.addTab(self.support_tab, "Support")
         self.about_tab = AboutTab(self)
         self.source_tabs.addTab(self.about_tab, "About")
+        self._playback_layout = None
+        self._on_source_tab_changed(self.source_tabs.currentIndex())
+        self._refresh_gpu_support()
+        self._relayout_about()
+
+    def _mount_playback_panel(self, target_layout) -> None:
+        if self._playback_layout is target_layout:
+            return
+        if self._playback_layout is not None:
+            self._playback_layout.removeWidget(self.playback_panel)
+        target_layout.addWidget(self.playback_panel)
+        self._playback_layout = target_layout
+        self.playback_panel.show()
+
+    def _unmount_playback_panel(self) -> None:
+        if self._playback_layout is not None:
+            self._playback_layout.removeWidget(self.playback_panel)
+            self._playback_layout = None
+        self.playback_panel.hide()
+
+    def _on_source_tab_changed(self, index: int) -> None:
+        if index == 0:
+            self._mount_playback_panel(self.library_page_layout)
+        elif index == 1:
+            self._mount_playback_panel(self.local_page_layout)
+        else:
+            self._unmount_playback_panel()
+        self._update_song_controls()
+
+    def _relayout_about(self) -> None:
+        width = self.source_tabs.width() if self.source_tabs.width() > 200 else self.width() - 40
+        self.about_tab.relayout_for_width(width - 16)
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         if not hasattr(self, "root_layout") or not hasattr(self, "source_tabs"):
             return
-        compact = self.width() < 850
-        margin = 10 if compact else 20
-        self.root_layout.setContentsMargins(margin, margin, margin, margin)
-        self.root_layout.setSpacing(8 if compact else 14)
-        self.source_tabs.setMinimumHeight(230 if compact else 270)
+        compact = self.width() < 1100
+        margin = 8 if compact else 10
+        self.root_layout.setContentsMargins(margin, 6, margin, 6)
+        self.root_layout.setSpacing(4 if compact else 6)
+        if hasattr(self, "about_tab"):
+            self._relayout_about()
 
     def load_source(self, path: Path) -> None:
         if self.runner.busy:
@@ -354,8 +508,12 @@ class MainWindow(QMainWindow):
         self.source = path.resolve()
         self.file_label.setText(self.source.name)
         self.file_label.setToolTip(str(self.source))
+        self.track.blockSignals(True)
         self.track.clear()
         self.track.addItem("Original", str(self.source))
+        self.track.blockSignals(False)
+        self.track.setCurrentIndex(0)
+        self._select_track(0)
         self.last_folder = None
         self.progress.setValue(0)
         self._status("Ready. Choose an action.")
@@ -377,8 +535,41 @@ class MainWindow(QMainWindow):
         if folder:
             self.output_path.setText(folder)
 
+    def _library_model_options(self):
+        model = self.model.currentData()
+        if model in (UVR_MODEL, UVR_VOCALS_MODEL) and not self._gpu_ready:
+            return SPLEETER_MODEL, "cpu"
+        return model, force_device(model, self.device.currentData())
+
+    def _refresh_gpu_support(self, *_args) -> None:
+        ready = False
+        try:
+            ready = bool(support.gpu_ready())
+        except Exception:
+            ready = False
+        self._gpu_ready = ready
+        combo_model = self.model.model()
+        for index in (1, 2):
+            item = combo_model.item(index) if hasattr(combo_model, "item") else None
+            if item is not None:
+                item.setEnabled(ready)
+                if ready:
+                    item.setToolTip("")
+                else:
+                    item.setToolTip(
+                        "Download GPU Support Pack in the Support tab first."
+                    )
+        if not ready and self.model.currentIndex() in (1, 2):
+            self.model.setCurrentIndex(0)
+        self._sync_device()
+
     def _sync_device(self, *_args) -> None:
         model = self.model.currentData()
+        if model in (UVR_MODEL, UVR_VOCALS_MODEL) and not self._gpu_ready:
+            self.model.blockSignals(True)
+            self.model.setCurrentIndex(0)
+            self.model.blockSignals(False)
+            model = self.model.currentData()
         wanted = required_device(model) or DEFAULT_DEVICE
         index = self.device.findData(wanted)
         if index >= 0:
@@ -390,6 +581,92 @@ class MainWindow(QMainWindow):
                 "XLANCE MSR models require an NVIDIA CUDA GPU and are locked to CUDA."
             )
         self._update_stream_state()
+
+    def _refresh_audio_outputs(self, *_args) -> None:
+        if not hasattr(self, "primary_output") or self._output_refreshing:
+            return
+        devices = self.audio_engine.output_devices()
+        self._output_refreshing = True
+        try:
+            self.primary_output.blockSignals(True)
+            self.secondary_output.blockSignals(True)
+            self.primary_output.clear()
+            self.secondary_output.clear()
+            for device in devices:
+                label = f"{device.name}{' (default)' if device.is_default else ''}"
+                self.primary_output.addItem(label, device.id)
+                self.secondary_output.addItem(label, device.id)
+            if not devices:
+                self.primary_output.addItem("No audio output device", "")
+            default_id = next((d.id for d in devices if d.is_default), "")
+            if default_id == "" and devices:
+                default_id = devices[0].id
+            primary_id = self._output_primary_id or default_id
+            primary_index = self.primary_output.findData(primary_id)
+            if primary_index < 0:
+                primary_index = 0
+            self.primary_output.setCurrentIndex(primary_index)
+
+            self.secondary_output.insertItem(0, "Off (single output)", "")
+            secondary_index = self.secondary_output.findData(self._output_secondary_id)
+            if secondary_index < 0:
+                secondary_index = 0
+            self.secondary_output.setCurrentIndex(secondary_index)
+        finally:
+            self.primary_output.blockSignals(False)
+            self.secondary_output.blockSignals(False)
+            self._output_refreshing = False
+        self._apply_audio_outputs()
+
+    @staticmethod
+    def _output_device_name(device_id: str, devices) -> str:
+        for device in devices:
+            if device.id == device_id:
+                return device.name
+        return "System default"
+
+    def _output_selection_changed(self, *_args) -> None:
+        if self._output_refreshing:
+            return
+        self._output_primary_id = str(self.primary_output.currentData() or "")
+        self._output_secondary_id = str(self.secondary_output.currentData() or "")
+        settings = QSettings()
+        settings.setValue("audio/primary_device", self._output_primary_id)
+        settings.setValue("audio/secondary_device", self._output_secondary_id)
+        self._apply_audio_outputs()
+
+    def _output_volume_changed(self, *_args) -> None:
+        if self._output_refreshing:
+            return
+        self._output_primary_volume = int(self.primary_output_volume.value())
+        self._output_secondary_volume = int(self.secondary_output_volume.value())
+        settings = QSettings()
+        settings.setValue("audio/primary_volume", self._output_primary_volume)
+        settings.setValue("audio/secondary_volume", self._output_secondary_volume)
+        self._apply_audio_outputs()
+
+    def _apply_audio_outputs(self) -> None:
+        if not hasattr(self, "primary_output"):
+            return
+        primary_id = str(self.primary_output.currentData() or "")
+        secondary_id = str(self.secondary_output.currentData() or "")
+        self.audio_engine.set_output_config(
+            primary_id,
+            secondary_id,
+            primary_volume=self.primary_output_volume.value() / 100.0,
+            secondary_volume=self.secondary_output_volume.value() / 100.0,
+        )
+        devices = self.audio_engine.output_devices()
+        primary_name = self._output_device_name(primary_id, devices)
+        if not primary_id:
+            default = next((d for d in devices if d.is_default), None)
+            primary_name = default.name if default is not None else "System default"
+        if secondary_id and secondary_id != primary_id:
+            secondary_name = self._output_device_name(secondary_id, devices)
+            text = f"Outputs: {primary_name} + {secondary_name}"
+        else:
+            text = f"Output: {primary_name}"
+        self.output_status.setText(text + " · shared PCM blocks, independent volumes")
 
     def _stream_state(
         self,
@@ -606,9 +883,9 @@ class MainWindow(QMainWindow):
         index = self._mode_indices.get(selected, 0)
         self.track.setCurrentIndex(index)
         self.track.blockSignals(False)
+        self._configure_stems(result.get("stems", {}))
         self._pending_seek = (position, resume) if preserve else None
         self._select_track(index)
-        self._configure_stems(result.get("stems", {}))
         self._last_percent = 100.0
         self.progress.setValue(100)
         if self.song_window:
@@ -904,9 +1181,34 @@ class MainWindow(QMainWindow):
         if self._import_lyrics(lyrics):
             self._status("Line timing saved on this computer.")
 
+    def _current_layer_specs(self) -> list[LayerSpec]:
+        if self._stem_paths:
+            specs = []
+            for name, path in self._stem_paths.items():
+                button = self._stem_buttons.get(name)
+                enabled = bool(button and button.isChecked())
+                specs.append(LayerSpec(name, Path(path), gain=1.0, enabled=enabled))
+            return specs
+        path = self.track.itemData(self.track.currentIndex())
+        if path:
+            return [LayerSpec("track", Path(path), gain=1.0, enabled=True)]
+        return []
+
     def _select_track(self, index: int) -> None:
         path = self.track.itemData(index)
-        self.player.setSource(QUrl.fromLocalFile(path) if path else QUrl())
+        position = 0
+        play = False
+        if self._pending_seek is not None:
+            position, play = self._pending_seek
+            self._pending_seek = None
+        specs = self._current_layer_specs()
+        source = QUrl.fromLocalFile(str(path)) if path else QUrl()
+        self.audio_engine.load_layers(
+            specs,
+            source_url=source,
+            position_ms=int(position),
+            play=bool(play),
+        )
         if index in self._index_modes:
             vocal, rhythm = self._index_modes[index]
             for button, checked in ((self.vocal_button, vocal), (self.rhythm_button, rhythm)):
@@ -917,14 +1219,9 @@ class MainWindow(QMainWindow):
         self._update_stream_state()
 
     def _configure_stems(self, stems: dict[str, str]) -> None:
-        for player in self._stem_players.values():
-            player.stop()
-            player.deleteLater()
-        for output in self._stem_outputs.values():
-            output.deleteLater()
-        self._stem_players.clear()
-        self._stem_outputs.clear()
         self._stem_paths = dict(stems or {})
+        self._stem_players = dict(self._stem_paths)
+        self._stem_outputs = {}
         self.stem_panel.setVisible(bool(self._stem_paths))
         self.stem_controls.set_stems(self._stem_paths)
         self._updating_stem_checks = True
@@ -937,23 +1234,9 @@ class MainWindow(QMainWindow):
                 )
         finally:
             self._updating_stem_checks = False
-        if self._stem_paths:
-            for name, path in self._stem_paths.items():
-                if name not in self._stem_buttons:
-                    continue
-                output = QAudioOutput(self)
-                output.setVolume(self.volume.value() / 100)
-                player = QMediaPlayer(self)
-                player.setAudioOutput(output)
-                player.setSource(QUrl.fromLocalFile(path))
-                self._stem_outputs[name] = output
-                self._stem_players[name] = player
-            if self.song_window:
-                for name, button in self._stem_buttons.items():
-                    self.song_window.set_stem_state(name, button.isChecked())
-            self.audio_output.setVolume(0)
-        else:
-            self.audio_output.setVolume(self.volume.value() / 100)
+        if self.song_window:
+            for name, button in self._stem_buttons.items():
+                self.song_window.set_stem_state(name, button.isChecked())
         self.vocal_button.setEnabled(not self._stem_paths)
         self.rhythm_button.setEnabled(not self._stem_paths)
         self._update_song_controls()
@@ -962,15 +1245,9 @@ class MainWindow(QMainWindow):
     def _stem_toggled(self, name: str, enabled: bool) -> None:
         if self._updating_stem_checks:
             return
-        player = self._stem_players.get(name)
-        if player is None:
+        if name not in self._stem_paths:
             return
-        if enabled:
-            player.setPosition(self.player.position())
-            if self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
-                player.play()
-        else:
-            player.pause()
+        self.audio_engine.set_layer_enabled(name, bool(enabled))
         if self.song_window:
             self.song_window.set_stem_state(name, enabled)
         self._update_stream_state()
@@ -980,37 +1257,10 @@ class MainWindow(QMainWindow):
         if button is not None and button.isEnabled():
             button.setChecked(enabled)
 
-    def _sync_stem_players(self, state: QMediaPlayer.PlaybackState | None = None) -> None:
-        if state is None:
-            state = self.player.playbackState()
-        position = self.player.position()
-        for name, player in self._stem_players.items():
-            button = self._stem_buttons.get(name)
-            if button is None or not button.isChecked():
-                player.pause()
-                continue
-            if abs(player.position() - position) > 250:
-                player.setPosition(position)
-            if state == QMediaPlayer.PlaybackState.PlayingState:
-                player.play()
-            else:
-                player.pause()
-
     def _set_volume(self, value: int) -> None:
-        self.audio_output.setVolume(0 if self._stem_paths else value / 100)
-        for output in self._stem_outputs.values():
-            output.setVolume(value / 100)
-
-    def _media_status_changed(self, status):
-        if self._pending_seek and status in (
-            QMediaPlayer.MediaStatus.LoadedMedia,
-            QMediaPlayer.MediaStatus.BufferedMedia,
-        ):
-            position, resume = self._pending_seek
-            self._pending_seek = None
-            self.player.setPosition(position)
-            if resume:
-                self.player.play()
+        self.audio_engine.set_master_volume(value / 100.0)
+        settings = QSettings()
+        settings.setValue("audio/master_volume", int(value))
 
     def _toggle_play(self) -> None:
         if self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
@@ -1020,38 +1270,33 @@ class MainWindow(QMainWindow):
 
     def _stop_playback(self):
         self._pending_seek = None
-        self.player.stop()
-        self.player.setPosition(0)
-        self._position_changed(0)
-        self._playback_changed(QMediaPlayer.PlaybackState.StoppedState)
+        self.audio_engine.stop()
 
     def _playback_changed(self, state: QMediaPlayer.PlaybackState) -> None:
         playing = state == QMediaPlayer.PlaybackState.PlayingState
         self._playing_state = playing
         self.play_button.setText("Pause" if playing else "Play")
         self.equalizer.set_active(playing)
-        self._sync_stem_players(state)
         if self.song_window:
             self.song_window.play_button.setText(self.play_button.text())
             self.song_window.set_playing(playing)
         self._update_stream_state(playing=playing)
 
     def _duration_changed(self, milliseconds: int) -> None:
-        self.seek.setRange(0, milliseconds)
-        self._position_changed(self.player.position())
+        self.seek.setRange(0, max(0, int(milliseconds)))
+        self._position_changed(self.audio_engine.position())
 
     def _position_changed(self, milliseconds: int) -> None:
-        if self._stem_players:
-            self._sync_stem_players()
         if self.song_window:
             self.song_window.position_changed(milliseconds)
         if not self.seek.isSliderDown():
-            self.seek.setValue(milliseconds)
+            self.seek.setValue(max(0, int(milliseconds)))
         self.time.setText(
-            f"{clock_time(milliseconds / 1000)} / {clock_time(self.player.duration() / 1000)}"
+            f"{clock_time(milliseconds / 1000)} / {clock_time(self.audio_engine.duration() / 1000)}"
         )
         self._update_stream_state(position_ms=milliseconds)
-    def _playback_error(self, error, message: str) -> None:
+
+    def _playback_error(self, message: str) -> None:
         self._status(f"Playback unavailable: {message}")
 
     def _open_folder(self) -> None:
@@ -1076,8 +1321,7 @@ class MainWindow(QMainWindow):
             self.player.stop()
             if self.song_window:
                 self.song_window.close()
-            for player in self._stem_players.values():
-                player.stop()
+            self.audio_engine.shutdown()
             if hasattr(self, "stream_tab"):
                 self.stream_tab.shutdown()
             event.accept()

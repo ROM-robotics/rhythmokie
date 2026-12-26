@@ -8,6 +8,8 @@ import sys
 import traceback
 from pathlib import Path
 
+from rhythmokie import support
+
 
 def main() -> int:
     parser = argparse.ArgumentParser()
@@ -31,6 +33,7 @@ def main() -> int:
         # setsid() rejects group leaders; their existing group is safe to cancel.
         os.setsid()
     protocol = sys.stdout
+    support.activate_worker_pack()
 
     def emit(event: str, **payload) -> None:
         protocol.write(json.dumps({"event": event, **payload}, ensure_ascii=True) + "\n")
@@ -64,7 +67,7 @@ def main() -> int:
                     args.output,
                     args.cache,
                     args.action,
-                    args.model or (DEFAULT_MODEL if args.action == "practice" else "htdemucs"),
+                    args.model or DEFAULT_MODEL,
                     args.device,
                     report=report,
                 )

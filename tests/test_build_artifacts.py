@@ -295,7 +295,7 @@ def test_both_dockerfiles_reuse_target_os_torch_wheel_cache():
     for name, folder in (("Dockerfile", "ubuntu22"), ("Dockerfile.ubuntu26", "ubuntu26")):
         dockerfile = (PROJECT / ".rom_docker" / name).read_text(encoding="utf-8")
         assert f"source=.rom_docker/torch-wheels/{folder}" in dockerfile
-        assert f"target=/torch-wheels-cache" in dockerfile
+        assert "target=/torch-wheels-cache" in dockerfile
         assert "torch-wheels-cache" in dockerfile
     ignore = (PROJECT / ".gitignore").read_text(encoding="utf-8")
     assert ".rom_docker/torch-wheels/ubuntu22/*" in ignore
@@ -315,3 +315,155 @@ def test_torch_prepare_only_downloads_without_pip_install(tmp_path, monkeypatch)
     monkeypatch.setattr(torch_install.subprocess, "run", lambda *a, **kw: calls.append(a))
     assert torch_install.prepare_wheels(tmp_path) == [wheel]
     assert calls == []
+
+
+def test_torch_install_uses_offline_wheelhouse(tmp_path, monkeypatch):
+    spec = importlib.util.spec_from_file_location(
+        "install_torch_offline", PROJECT / ".rom_docker/install_torch.py"
+    )
+    torch_install = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(torch_install)
+    wheel = tmp_path / "torch.whl"
+    commands = []
+    monkeypatch.setattr(torch_install, "prepare_wheels", lambda cache: [wheel])
+    monkeypatch.setattr(torch_install.subprocess, "run", lambda cmd, **kw: commands.append(cmd))
+    torch_install.install(tmp_path)
+    assert commands and "--no-index" in commands[0]
+    assert "--find-links" in commands[0]
+    assert str(tmp_path) in commands[0]
+    assert "--index-url" not in commands[0]
+
+
+def test_torch_prepare_downloads_all_dependencies_into_cache(tmp_path, monkeypatch):
+    spec = importlib.util.spec_from_file_location(
+        "install_torch_download", PROJECT / ".rom_docker/install_torch.py"
+    )
+    torch_install = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(torch_install)
+    wheel = tmp_path / "torch.whl"
+    commands = []
+    monkeypatch.setattr(torch_install.subprocess, "run", lambda cmd, **kw: commands.append(cmd))
+    torch_install.prepare_dependencies(tmp_path, [wheel])
+    assert commands and "download" in commands[0]
+    assert "--only-binary=:all:" in commands[0]
+    assert "--dest" in commands[0] and str(tmp_path) in commands[0]
+    assert str(wheel) in commands[0]
+
+
+def test_pyinstaller_bundle_prunes_headers_tests_and_triton_but_keeps_runtime(tmp_path):
+    spec = importlib.util.spec_from_file_location(
+        "prune_bundle", PROJECT / ".rom_docker/prune_bundle.py"
+    )
+    prune = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(prune)
+    internal = tmp_path / "_internal"
+    files = [
+        "triton/_C/libtriton.so",
+        "torch/include/torch/csrc/api.h",
+        "torch/testing/__init__.py",
+        "torch/testing/_internal/logging_tensor.py",
+        "torch/fx/passes/tests/test_fx.py",
+        "nvidia/nccl/include/nccl.h",
+        "nvidia/nccl/lib/libnccl.so.2",
+        "scipy/stats/tests/test_stats.py",
+        "numba/tests/test_numba.py",
+        "torch/lib/libtorch_cuda.so",
+    ]
+    for name in files:
+        target = internal / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"x" * 64)
+    freed = prune.prune_bundle(internal)
+    assert freed > 0
+    for name in (
+        "triton/_C/libtriton.so",
+        "torch/include/torch/csrc/api.h",
+        "torch/fx/passes/tests/test_fx.py",
+        "nvidia/nccl/include/nccl.h",
+        "scipy/stats/tests/test_stats.py",
+        "numba/tests/test_numba.py",
+    ):
+        assert not (internal / name).exists(), name
+    for name in (
+        "torch/testing/__init__.py",
+        "torch/testing/_internal/logging_tensor.py",
+        "nvidia/nccl/lib/libnccl.so.2",
+        "torch/lib/libtorch_cuda.so",
+    ):
+        assert (internal / name).exists(), name
+
+
+def test_build_app_prunes_bundle_before_creating_appimage():
+    build_app = (PROJECT / ".rom_docker/build_app.sh").read_text(encoding="utf-8")
+    assert 'prune_bundle.py" "$portable_root/_internal"' in build_app
+    assert build_app.index("prune_bundle.py") < build_app.index("appimage_name=")
+
+
+def test_preview_bundle_prunes_cusolver_and_unused_qt_modules(tmp_path):
+    spec = importlib.util.spec_from_file_location(
+        "prune_bundle_qt", PROJECT / ".rom_docker/prune_bundle.py"
+    )
+    prune = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(prune)
+    internal = tmp_path / "_internal"
+    removed_files = [
+        "nvidia/cusolver/lib/libcusolver.so.11",
+        "nvidia/cusolver/include/cusolverDn.h",
+        "PySide6/Qt/lib/libQt6WebEngineCore.so.6",
+        "PySide6/Qt/lib/libQt6Designer.so.6",
+        "PySide6/Qt/qml/QtQuick/Controls.2/qmldir",
+        "PySide6/Qt/translations/qtbase_en.qm",
+        "PySide6/Qt/resources/qtwebengine_resources.pak",
+        "PySide6/Qt/plugins/sqldrivers/libqsqlite.so",
+        "PySide6/Qt/plugins/assetimporters/libassimp.so",
+        "PySide6/Qt/libexec/QtWebEngineProcess",
+        "PySide6/QtWebEngineCore.abi3.so",
+        "PySide6/assistant",
+    ]
+    kept_files = [
+        "nvidia/cudnn/lib/libcudnn.so.9",
+        "PySide6/Qt/lib/libQt6Core.so.6",
+        "PySide6/Qt/lib/libQt6Gui.so.6",
+        "PySide6/Qt/lib/libQt6Widgets.so.6",
+        "PySide6/Qt/lib/libQt6Multimedia.so.6",
+        "PySide6/Qt/lib/libQt6Quick.so.6",
+        "PySide6/Qt/lib/libQt6Qml.so.6",
+        "PySide6/Qt/lib/libQt6QmlMeta.so.6",
+        "PySide6/Qt/lib/libQt6QmlModels.so.6",
+        "PySide6/Qt/lib/libQt6QmlWorkerScript.so.6",
+        "PySide6/Qt/lib/libQt6Network.so.6",
+        "PySide6/Qt/plugins/platforms/libqxcb.so",
+        "PySide6/Qt/plugins/multimedia/libffmpegmediaplugin.so",
+        "PySide6/QtCore.abi3.so",
+        "PySide6/QtWidgets.abi3.so",
+        "PySide6/QtMultimedia.abi3.so",
+    ]
+    for name in removed_files + kept_files:
+        target = internal / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"x" * 64)
+    freed = prune.prune_bundle(internal)
+    assert freed > 0
+    for name in removed_files:
+        assert not (internal / name).exists(), name
+    for name in kept_files:
+        assert (internal / name).exists(), name
+
+
+def test_slim_appimage_build_excludes_gpu_support_pack_contents():
+    build_app = (PROJECT / ".rom_docker/build_app.sh").read_text(encoding="utf-8")
+    for flag in (
+        "--exclude-module torch",
+        "--exclude-module torchaudio",
+        "--exclude-module nvidia",
+        "--exclude-module triton",
+    ):
+        assert flag in build_app
+    assert "--collect-all torch" not in build_app
+    assert "--collect-all nvidia" not in build_app
+    assert "models/uvr:rhythmokie/resources/models/uvr" not in build_app
+    config = json.loads(
+        (PROJECT / "src/rhythmokie/resources/gpu_support.json").read_text(encoding="utf-8")
+    )
+    assert set(config["packs"]) == {"ubuntu22", "ubuntu26", "windows11"}
+    assert config["packs"]["windows11"]["instruction_only"] is True

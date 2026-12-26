@@ -16,6 +16,45 @@ for target in "${targets[@]}"; do
     esac
 done
 
+run_prepare() {
+    local target="$1"
+    local cache="$2"
+    if "$python" -m pip --version >/dev/null 2>&1; then
+        "$python" "$project_root/.rom_docker/install_torch.py" \
+            --prepare-only --cache "$cache"
+        return
+    fi
+    if ! command -v docker >/dev/null 2>&1; then
+        echo "No pip on host and Docker is unavailable; install pip or build a builder image first." >&2
+        exit 2
+    fi
+    local tag=22.04
+    if [[ "$target" == ubuntu26 ]]; then
+        tag=26.04
+    fi
+    local image=""
+    local candidate
+    for candidate in \
+        "romrobotics/rhythmokie_builder:$tag" \
+        romrobotics/rhythmokie_builder:26.04 \
+        romrobotics/rhythmokie_builder:22.04; do
+        if docker image inspect "$candidate" >/dev/null 2>&1; then
+            image="$candidate"
+            break
+        fi
+    done
+    if [[ -z "$image" ]]; then
+        echo "No romrobotics/rhythmokie_builder image found; build a builder image first." >&2
+        exit 2
+    fi
+    docker run --rm --network host \
+        --user "$(id -u):$(id -g)" \
+        --mount "type=bind,source=$project_root,target=$project_root" \
+        --entrypoint /opt/venv/bin/python \
+        "$image" "$project_root/.rom_docker/install_torch.py" \
+        --prepare-only --cache "$cache"
+}
+
 # Reuse wheels left by an older build in /tmp before downloading anything.
 if [[ -d /tmp/torch-wheels ]]; then
     for target in "${targets[@]}"; do
@@ -28,11 +67,10 @@ fi
 
 first="${targets[0]}"
 mkdir -p "$cache_root/$first"
-"$python" "$project_root/.rom_docker/install_torch.py" \
-    --prepare-only --cache "$cache_root/$first"
+run_prepare "$first" "$cache_root/$first"
 for target in "${targets[@]:1}"; do
     mkdir -p "$cache_root/$target"
+    find "$cache_root/$target" -maxdepth 1 -type f ! -name '.gitkeep' -delete
     cp -a "$cache_root/$first/." "$cache_root/$target/"
-    "$python" "$project_root/.rom_docker/install_torch.py" \
-        --prepare-only --cache "$cache_root/$target"
+    echo "Copied verified wheel cache to $cache_root/$target"
 done

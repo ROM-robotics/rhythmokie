@@ -11,10 +11,11 @@ Builder image နှစ်ခုအတွက် CUDA wheel files ကို repo 
 - `.rom_docker/torch-wheels/ubuntu22/` — Ubuntu 22.04 builder အတွက်
 - `.rom_docker/torch-wheels/ubuntu26/` — Ubuntu 26.04 builder အတွက်
 
-ဒီ directory တွေမှာ `torch-2.9.1+cu128-cp311-cp311-manylinux_2_28_x86_64.whl` နဲ့
-`torchaudio-2.9.1+cu128-cp311-cp311-manylinux_2_28_x86_64.whl` တို့ ပါပြီး `.gitignore` မှာ
-ignore ထားလို့ git မတက်ပါ။ Dockerfile က အဲဒီ cache ကို build ချိန်မှာ `/tmp/torch-wheels`
-ထဲ copy ပြီး install လုပ်တာမို့ `docker build` တိုင်း torch wheel ကို ပြန် download မလုပ်ပါ။
+ဒီ directory တွေမှာ `torch`/`torchaudio` wheels အပြင် ၎င်းတို့လိုတဲ့ `nvidia-*` CUDA runtime
+dependencies နဲ့ Python dependency wheels အားလုံး ပါပြီး `.gitignore` မှာ ignore ထားလို့ git မတက်ပါ။
+Dockerfile က အဲဒီ cache ကို build ချိန်မှာ `/tmp/torch-wheels` ထဲ copy ပြီး
+`pip install --no-index --find-links` နဲ့ offline install လုပ်တာမို့ `docker build` တိုင်း torch
+နဲ့ CUDA wheels တွေကို ပြန် download မလုပ်ပါ။
 
 Cache မရှိတော့ရင် သို့မဟုတ် torch version update လုပ်ချိန်—
 
@@ -67,11 +68,12 @@ docker run --rm romrobotics/rhythmokie_builder:26.04 \
 | Python | Ubuntu 22.04 သို့မဟုတ် Ubuntu 26.04 / Python 3.11၊ `/opt/venv` virtual environment |
 | App modules | PySide6, numpy, soundfile, librosa, yt-dlp နဲ့ transitive dependencies |
 | WiFi stream / QR | Python stdlib HTTP+SSE server နဲ့ PySide6 QR/widgets; default ON, port 8765, extra package မလို |
-| AI modules | UVR6 headless inference၊ Torch/Torchaudio 2.9.1 CUDA 12.8၊ ONNX Runtime |
+| AI modules (builder) | UVR6 headless inference၊ Torch/Torchaudio 2.9.1 CUDA 12.8၊ ONNX Runtime; base Linux AppImage ထဲမှာ Torch/CUDA/UVR6 modules မထည့်ပါ |
+| GPU Support Pack inputs | Wheel cache `.rom_docker/torch-wheels/ubuntu22/` နဲ့ `ubuntu26/`, XLANCE MSR assets; pack ZIP build ကို [10_support_gpu_pack.md](../readme/10_support_gpu_pack.md) မှာ ကြည့်ပါ |
 | Build tools | PyInstaller 6.18.0၊ pip/setuptools/wheel၊ compiler၊ patchelf/binutils |
 | System resources | FFmpeg/ffprobe၊ Qt runtime libraries၊ Padauk မြန်မာ fonts |
-| Spleeter CPU model | Spleeter 2stems ONNX (`vocals.onnx`, `accompaniment.onnx`, MIT, ~78.6 MB) |
-| UVR instrument models | XLANCE MSR Vocals, Guitar, Keys, Synth, Bass, Drums, Percussion, Orchestra (MIT, ~1.64 GB) |
+| Spleeter CPU model | Spleeter 2stems ONNX (`vocals.onnx`, `accompaniment.onnx`, MIT, ~78.6 MB) — base AppImage နဲ့ Windows portable ထဲ ပါ |
+| UVR instrument models | XLANCE MSR Vocals, Guitar, Keys, Synth, Bass, Drums, Percussion, Orchestra (MIT, ~1.64 GB) — builder cache/GPU Pack/Windows portable အတွက်; base Linux AppImage မပါ |
 | Model licenses | Spleeter MIT license + UVR6 MIT source notice + XLANCE MSR MIT weights license |
 | AppImage tools | `appimagetool-x86_64.AppImage` နဲ့ `runtime-x86_64` |
 
@@ -79,9 +81,14 @@ Python modules အားလုံးကို **image build လုပ်ချ�
 အဲဒီအချိန်မှာ download လုပ်ပါတယ်။ AppImage ထုတ်ချိန်မှာ pip install၊ venv ဆောက်ခြင်းနဲ့
 model/tool downloads တွေ ထပ်မလုပ်ပါ။ Image build အဆုံးမှာ runtime modules၊ Qt နဲ့ cached AI
 models အားလုံးကို load စစ်ပါတယ်။ Default Spleeter 2stems က ONNX Runtime CPU ဖြင့် run
-ပြီး GPU မလိုပါ။ CUDA 12.8 runtime libraries ပါဝင်ပြီး XLANCE MSR mode ရွေးရင် compatible
+ပြီး GPU မလိုပါ။ Builder image ထဲမှာ CUDA 12.8 runtime libraries နဲ့ XLANCE MSR models
+တွေ ရှိပေမဲ့ **base Linux AppImage က CPU-only** ဖြစ်အောင် PyInstaller မှာ Torch/Torchaudio/
+`nvidia`/`triton` modules နဲ့ UVR weights တွေကို exclude လုပ်ပြီး bundle ကို
+`prune_bundle.py` နဲ့ သေးအောင် လုပ်ပါတယ်။ XLANCE MSR mode ရွေးရင် Support tab က OS အလိုက်
+GPU Support Pack (models 8 ခု + CUDA runtime wheels) ကို download/verify ပြီးမှ compatible
 NVIDIA driver ရှိမှသာ GPU ကိုသုံးပါတယ်။ XLANCE MSR အတွက် CUDA မရှိရင် CPU fallback မရှိဘဲ
-error ပြပါတယ်။ WiFi stream server နဲ့ QR က Python stdlib နဲ့ existing PySide6 ကိုပဲ သုံးလို့
+error ပြပါတယ်။ Windows portable build မှာတော့ XLANCE weights/CUDA runtime ကို bundle ထဲ
+ထည့်ထားပါတယ်။ WiFi stream server နဲ့ QR က Python stdlib နဲ့ existing PySide6 ကိုပဲ သုံးလို့
 Ubuntu 22.04 နဲ့ Ubuntu 26.04 image နှစ်ခုလုံးမှာ အပိုဆောင်း package ထည့်ရန် မလိုပါ။
 
 Model catalogs က [models.json](models.json)၊
@@ -136,7 +143,6 @@ Hugging Face ရဲ့ unauthenticated warning က ဒီ error ရဲ့အက�
 ရပ်ပြီး `--continue-at -` နဲ့ partial file ကနေ ဆက်ယူပါတယ်။ Cache ထဲမှာ verified wheel ရှိရင်
 PyTorch index/torch wheel ကို ပြန် download မလုပ်ပါ။
 
-Docker files/instructions ကို
-[06_docker_and_appimage_rules.md](../rom_dynamics_rules/.rom_dynamics_rules/06_docker_and_appimage_rules.md)
-အရ `.rom_docker/` ထဲမှာလည်း ထားပါတယ်။ App အသုံးပြုနည်းက
-[07_how_to_use.md](../readme/07_how_to_use.md) မှာပါ။
+Docker files/instructions တွေကို `.rom_docker/` ထဲမှာလည်း ထားပါတယ်။ App အသုံးပြုနည်းက
+[07_how_to_use.md](../readme/07_how_to_use.md) မှာပါ။ GPU Support Pack download/verify နဲ့
+pack ထုတ်နည်းကို [10_support_gpu_pack.md](../readme/10_support_gpu_pack.md) မှာ ကြည့်ပါ။

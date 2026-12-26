@@ -154,3 +154,17 @@ def test_ready_result_defaults_legacy_practice_separation_mode_to_spleeter(tmp_p
     library.enqueue(URL)
     result = save_ready(library, "aaaaaaaaaaa")
     assert result["separation_mode"] == "spleeter-2stems"
+
+
+def test_remove_deletes_song_row_and_library_folder(tmp_path, save_ready):
+    library = Library(tmp_path / "library")
+    library.enqueue(URL)
+    result = save_ready(library, "aaaaaaaaaaa", "Remove Me")
+    folder = Path(result["folder"])
+    assert folder.is_dir()
+    removed = library.remove("aaaaaaaaaaa")
+    assert removed["title"] == "Remove Me"
+    assert library.songs() == []
+    assert not folder.exists()
+    with pytest.raises(ValueError, match="no longer"):
+        library.get("aaaaaaaaaaa")

@@ -4,7 +4,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
-from PySide6.QtCore import QSettings, QUrl, Signal
+from PySide6.QtCore import QSettings, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -25,6 +25,19 @@ from PySide6.QtWidgets import (
 )
 
 from rhythmokie.ui.queue import QueueController
+
+class SongTable(QTableWidget):
+    """Song table that reports every left-button/touch tap on a row."""
+
+    row_clicked = Signal(int)
+
+    def mouseReleaseEvent(self, event) -> None:
+        super().mouseReleaseEvent(event)
+        if event.button() == Qt.MouseButton.LeftButton:
+            index = self.indexAt(event.position().toPoint())
+            if index.isValid():
+                self.row_clicked.emit(index.row())
+
 
 STATUS_LABELS = {
     "queued": "Queued",
@@ -65,8 +78,10 @@ class LibraryPanel(QWidget):
 
     def _build(self):
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(8, 12, 8, 8)
+        layout.setContentsMargins(8, 8, 8, 6)
+        layout.setSpacing(6)
         path_row = QHBoxLayout()
+        path_row.setSpacing(6)
         path_row.addWidget(QLabel("Library"))
         self.library_path = QLineEdit()
         self.library_path.setReadOnly(True)
@@ -77,34 +92,35 @@ class LibraryPanel(QWidget):
         self.open_folder = QPushButton("Open folder")
         self.open_folder.clicked.connect(self._open_folder)
         path_row.addWidget(self.open_folder)
-        layout.addLayout(path_row)
-        backup_row = QHBoxLayout()
         self.backup_button = QPushButton("Data backup")
         self.backup_button.setObjectName("dataBackupButton")
         self.backup_button.setToolTip(
             "Save all songs, lyrics, AI chords and audio as one ZIP backup file"
         )
         self.backup_button.clicked.connect(self._backup)
-        backup_row.addWidget(self.backup_button)
+        path_row.addWidget(self.backup_button)
         self.restore_button = QPushButton("Restore backup")
         self.restore_button.setObjectName("restoreBackupButton")
         self.restore_button.setToolTip("Restore songs from a Rhythmokie ZIP backup file")
         self.restore_button.clicked.connect(self._restore)
-        backup_row.addWidget(self.restore_button)
-        backup_row.addStretch(1)
-        layout.addLayout(backup_row)
+        path_row.addWidget(self.restore_button)
+        layout.addLayout(path_row)
         content = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        content.setSpacing(10)
         self.content_layout = content
         entry = QVBoxLayout()
+        entry.setSpacing(4)
         hint = QLabel("YouTube links ကို တစ်ကြောင်းတစ်ခု ထည့်ပါ")
         hint.setWordWrap(True)
         entry.addWidget(hint)
         self.urls = QPlainTextEdit()
         self.urls.setPlaceholderText("https://www.youtube.com/watch?v=…\nhttps://youtu.be/…")
-        self.urls.setMinimumHeight(80)
-        self.urls.setMaximumHeight(120)
-        entry.addWidget(self.urls, 1)
+        self.urls.setMinimumHeight(48)
+        self.urls.setMaximumHeight(64)
+        entry.addWidget(self.urls)
         buttons = QGridLayout()
+        buttons.setHorizontalSpacing(6)
+        buttons.setVerticalSpacing(4)
         self.add_button = QPushButton("Add to queue")
         self.add_button.clicked.connect(self._add)
         self.start_button = QPushButton("Start / Resume")
@@ -122,12 +138,14 @@ class LibraryPanel(QWidget):
         self.counts = QLabel("No songs yet")
         self.counts.setWordWrap(True)
         entry.addWidget(self.counts)
+        entry.addStretch(1)
         content.addLayout(entry, 2)
 
         saved = QVBoxLayout()
-        self.table = QTableWidget(0, 3)
+        saved.setSpacing(4)
+        self.table = SongTable(0, 3)
         self.table.setHorizontalHeaderLabels(["Song", "Status", "Details"])
-        self.table.setMinimumHeight(150)
+        self.table.setMinimumHeight(90)
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.table.horizontalHeader().setSectionResizeMode(
             1, QHeaderView.ResizeMode.ResizeToContents
@@ -139,7 +157,13 @@ class LibraryPanel(QWidget):
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setAlternatingRowColors(True)
         self.table.itemSelectionChanged.connect(self._selection_changed)
-        self.table.cellDoubleClicked.connect(lambda row, column: self._sing())
+        self._click_timer = QTimer(self)
+        self._click_timer.setSingleShot(True)
+        self._click_timer.setInterval(300)
+        self._click_timer.timeout.connect(self._click_timeout)
+        self._click_song_id: str | None = None
+        self._click_count = 0
+        self.table.row_clicked.connect(self._row_clicked)
         saved.addWidget(self.table, 1)
         song_actions = QHBoxLayout()
         self.sing_button = QPushButton("ရွေးဆိုမယ် / Sing selected")
@@ -167,7 +191,7 @@ class LibraryPanel(QWidget):
             self.backup_button,
             self.restore_button,
         ):
-            button.setMinimumHeight(38)
+            button.setMinimumHeight(30)
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
@@ -351,6 +375,48 @@ class LibraryPanel(QWidget):
             self.progress.emit(str(error))
             return
         self.song_selected.emit(result)
+
+    def _row_clicked(self, row: int) -> None:
+        if not 0 <= row < len(self.rows):
+            return
+        song_id = self.rows[row]["id"]
+        if song_id != self._click_song_id:
+            self._click_timer.stop()
+            self._click_song_id = song_id
+            self._click_count = 0
+        self._click_count += 1
+        if self._click_count >= 3:
+            self._click_timer.stop()
+            self._click_song_id = None
+            self._click_count = 0
+            self._remove_song(song_id)
+            return
+        self._click_timer.start()
+
+    def _click_timeout(self) -> None:
+        song_id = self._click_song_id
+        count = self._click_count
+        self._click_song_id = None
+        self._click_count = 0
+        if not song_id or count not in (1, 2):
+            return
+        for row, song in enumerate(self.rows):
+            if song["id"] == song_id:
+                self.table.selectRow(row)
+                self._sing()
+                return
+
+    def _remove_song(self, song_id: str) -> bool:
+        if self.controller is None:
+            return False
+        try:
+            song = self.controller.remove_song(song_id)
+        except (RuntimeError, ValueError, sqlite3.Error) as error:
+            self.progress.emit(f"Cannot remove song: {error}")
+            return False
+        self.progress.emit(f"Removed from queue: {song['title']}")
+        self.refresh()
+        return True
 
     def _progress_percent(self, percent: float):
         self._active_percent = max(0.0, min(100.0, float(percent)))

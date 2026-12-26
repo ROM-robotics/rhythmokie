@@ -232,10 +232,8 @@ def restore_backup(target, archive: Path) -> list[str]:
                     relative = target_rel / relative.relative_to(old_folder)
                 return str(Path(*relative.parts))
 
-            from rhythmokie.engine.separator import MODELS as LEGACY_MODELS
-
             restored_model = entry.get("model") or DEFAULT_MODEL
-            if restored_model not in (*LEGACY_MODELS, *SPLEETER_MODELS, *UVR_MODELS):
+            if restored_model not in (*SPLEETER_MODELS, *UVR_MODELS):
                 restored_model = DEFAULT_MODEL
             requested_device = entry.get("device") or DEFAULT_DEVICE
             if requested_device not in DEVICES:

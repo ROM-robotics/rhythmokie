@@ -35,9 +35,10 @@ UVR6 inference အတွက် Python 3.11+ နဲ့ PyTorch / Torchaudio 2.9.1
 Spleeter 2stems က CPU ပေါ်မှာ ONNX Runtime နဲ့သာ run ပြီး TensorFlow/Spleeter package
 ထပ်မလိုပါ။ Source setup မှာ ပထမ separation လုပ်ချိန် Spleeter model weights ~78.6 MB ကို
 download လုပ်ပါတယ်။ XLANCE MSR mode ရွေးမှ UVR weights ~1.64 GB ကို download လုပ်ပါတယ်။
-AppImage/Windows portable build ထဲမှာတော့ Spleeter နဲ့ XLANCE MSR weights နှစ်မျိုးလုံး
-ကြိုတင်ပါဝင်ပါတယ်။
-NVIDIA GPU နဲ့ CUDA driver ရှိရင် XLANCE MSR mode တွေကို သုံးနိုင်ပါတယ်။ XLANCE MSR က
+AppImage base build ထဲမှာ Spleeter CPU weights ပဲပါပြီး XLANCE MSR weights နဲ့ CUDA
+runtime ကို Support tab က **Download GPU Support Pack** နဲ့ လိုအပ်မှ download လုပ်ပါတယ်။
+NVIDIA GPU နဲ့ CUDA driver ရှိရင် XLANCE MSR mode တွေကို သုံးနိုင်ပါတယ်။ အသေးစိတ်ကို
+[Support tab & GPU Support Pack guide](readme/10_support_gpu_pack.md) မှာ ကြည့်ပါ။ XLANCE MSR က
 CUDA ကို မဖြစ်မနေလိုပြီး CPU fallback မရှိပါ။ GPU မရှိရင် default Spleeter 2stems (CPU)
 ကို ဆက်သုံးပါ။
 
@@ -84,6 +85,10 @@ Ready ဖြစ်ပြီးသားပုဒ်တွေကို offline �
 - Download/processing error ဖြစ်ရင် **Failed** နဲ့ details ပြပြီး နောက်ပုဒ်ကို ဆက်လုပ်ပါတယ်။
   **Retry selected** နဲ့ ပြန်ကြိုးစားနိုင်ပါတယ်။ Retry မှာ လက်ရှိ Model/Device ကို သုံးပါတယ်။
 - **Skip queued** နဲ့ မလုပ်ချင်တဲ့ pending သီချင်းကို skip လုပ်နိုင်ပါတယ်။
+- **Queue/table row ကို touch / click ၁ ချက်** — Ready သီချင်းကို play ပါတယ်။
+  **touch / click ၃ ချက်** — သီချင်းကို queue/table ထဲကနေ remove လုပ်ပြီး
+  library folder ကိုပါ ဖျက်ပါတယ်။ လက်ရှိ process လုပ်နေတဲ့ သီချင်းကိုတော့
+  Cancel current မလုပ်ခင် remove မလုပ်နိုင်ပါဘူး။
 - App ပိတ်လိုက်ရင် လက်ရှိပုဒ်ကို cancel လုပ်ပြီး စာရင်းကို သိမ်းထားပါတယ်။
   Crash ဖြစ်သွားတဲ့ unfinished jobs ကို ပြန်ဖွင့်ချိန် Queued အဖြစ် ပြန်ထားပါတယ်။
   Queue ကို ဆက်လုပ်ဖို့ **Start / Resume** နှိပ်ပါ။
@@ -108,7 +113,7 @@ YouTube download/vocal separation တွေကို queue တစ်ခုတည
   မှတ်ထားလို့ နောက်ဖွင့်ချိန်မှာ ရွေးထားတာကို ပြန်သုံးပါတယ်။
 - Tab မှာ **IP address, port, protocol** နဲ့ QR ကို ပြထားပါတယ်။ Default port က **8765**
   ဖြစ်ပြီး port ကို ပြောင်းနိုင်ပါတယ်။ QR payload က
-  `http://<ip>:<port>/connect?protocol=http-sse` ဖြစ်ပြီး future Android client က scan ဖတ်ကာ
+  `http://<ip>:<port>/connect?protocol=http-sse` ဖြစ်ပြီး Android client က scan ဖတ်ကာ
   automatically connect လုပ်နိုင်ပါတယ်။
 - Protocol က **HTTP + SSE (JSON)** ပါ။ Endpoints တွေက `/connect` (manifest)၊ `/state`
   (လက်ရှိ JSON snapshot) နဲ့ `/events` (Server-Sent Events; event အမည် `state`) ဖြစ်ပါတယ်။
@@ -127,6 +132,21 @@ YouTube download/vocal separation တွေကို queue တစ်ခုတည
   အသေးစိတ်ကို [Android client guide](readme/08_android_client_app.md) နဲ့
   [android_client_app/README.md](android_client_app/README.md) မှာ ကြည့်ပါ။
 
+## Support tab နဲ့ GPU Support Pack
+
+- **Support** tab က လက်ရှိ OS အတွက် GPU Support Pack ကို download/checksum verify/install
+  လုပ်ပေးပါတယ်။ Tab မှာ `Target: <OS> · GPU ready/not ready` status၊ progress bar
+  သုံးခု (Download ZIP, Models, NVIDIA CUDA Driver) နဲ့ ဂဏန်း percentage တွေ ပြပါတယ်။
+- Status က **runtime မှာ တွက်တာ** ဖြစ်ပြီး pack install ပြီးလား၊ `nvidia-smi -L`
+  အလုပ်လုပ်လား ပေါ်မူတည်ပါတယ်။ Pack မထည့်ရသေးရင် သို့မဟုတ် NVIDIA driver မရှိရင်
+  `GPU not ready` ပြပြီး XLANCE MSR model options တွေ disable ဖြစ်နေပါတယ်။
+- NVIDIA GPU မရှိရင်တောင် download/checksum စစ်လို့ရပါတယ်။ Pack ~4.77 GB အတွက်
+  download + extract အတွက် disk space ~10 GB လိုပါတယ်။ Pack ကို user data folder ထဲမှာပဲ
+  သိမ်းပြီး system Python/AppImage ကို မပြင်ပါဘူး။ Windows 11 pack က NVIDIA driver
+  instructions only ဖြစ်ပါတယ်။
+- အသေးစိတ်လုပ်နည်း၊ checksum အဆင့်များ၊ pack build/update နည်းနဲ့ ပြဿနာဖြေရှင်းခြင်းကို
+  [Support tab & GPU Support Pack guide](readme/10_support_gpu_pack.md) မှာ ကြည့်ပါ။
+
 ## Track controls နဲ့ playback
 
 - Default **Spleeter 2stems** သီချင်းမှာ **Vocals** နဲ့ **Instrumental** stem နှစ်ခုကို
@@ -140,6 +160,16 @@ YouTube download/vocal separation တွေကို queue တစ်ခုတည
   lock ဖြစ်ပြီး Spleeter က CPU၊ XLANCE MSR က CUDA သာ သုံးပါတယ်။ Vocals-only mode မှာ
   Instrumental stem ကို original အသံထဲက Vocal stem ကိုနုတ်ပြီး တွက်ပေးပါတယ်။
   YouTube queue နှင့် local audio job တွေအတွက်လည်း ရွေးထားတဲ့ mode ကိုသုံးပါတယ်။
+- **Audio Output tab**: **Output 1** နဲ့ **Output 2** ကို ရွေးပြီး headphone နဲ့ speaker ကို
+  တစ်ပြိုင်တည်း output ပို့နိုင်ပါတယ်။ Device တစ်ခုချင်းစီအတွက် Volume နဲ့ Master
+  Volume ကို သီးခြားချိန်နိုင်ပြီး ရွေးထားတာကို မှတ်ထားပါတယ်။ နောင်ကျရင် special
+  hardware/USB audio interface တွေကနေ input channel တစ်လိုင်းချင်းစီကို mixer
+  အဖြစ်ထည့်ပြီး multitrack recording လုပ်နိုင်မယ့် architecture ကိုလည်း
+  စီစဉ်ထားပါတယ်။ အသေးစိတ်ကို
+  [Audio output & mixer plan](readme/09_audio_output_and_mixer_plan.md) မှာ ကြည့်ပါ။
+- **YouTube queue & library** နဲ့ **Local audio tools** tab များထဲမှာ playback · lyrics ·
+  practice controls များ ပါဝင်ပြီး **Audio Output**, **WiFi Stream**, **Support**, **About**
+  tab များမှာ သက်ဆိုင်ရာ content ကိုသာ ပြထားပါတယ်။
 - **Vocal: On / Off** နဲ့ **Rhythm: On / Off** က older two-role practice mode တွေကို
   ထိန်းချုပ်ပါတယ်။ AI stem split သီချင်းအတွက် stem ခလုတ်တွေကို သုံးပါ။
 - **Sing selected** — သီချင်းတစ်ပုဒ်လုံးရဲ့ chord နဲ့ lyrics ကို window အသစ်မှာ ကြည့်ဆိုပါ။
@@ -199,13 +229,16 @@ Lyrics စာမျက်နှာကို **fit size** နဲ့ အငြိ�
 - XLANCE MSR Multi-track mode က model 8 ခုကို တစ်ပုဒ်အတွက် အစဉ်လိုက် run ပါတယ်။
   Vocals-only mode က Vocal model တစ်ခုတည်းကို run ပါတယ်။ XLANCE MSR mode နှစ်ခုလုံးက
   NVIDIA CUDA GPU ကို မဖြစ်မနေလိုပြီး CPU fallback မရှိပါ။ Model တစ်ခုချင်း ~204 MB၊
-  စုစုပေါင်း ~1.64 GB ဖြစ်ပါတယ်။ AppImage မှာ Spleeter/UVR weights နှစ်မျိုးလုံးနဲ့ CUDA
-  runtime ပါဝင်တာကြောင့် download အရွယ် ~5 GB ဖြစ်ပါတယ်။
+  စုစုပေါင်း ~1.64 GB ဖြစ်ပါတယ်။ Base AppImage မှာ Spleeter CPU weights (~78.6 MB) ပဲပါပြီး
+  XLANCE MSR models 8 ခုနဲ့ CUDA runtime ကို Support tab က GPU Support Pack ဖြင့်
+  download/checksum verify လုပ်ပြီးမှ သုံးနိုင်ပါတယ်။ (Windows portable build မှာတော့
+  XLANCE weights နဲ့ CUDA runtime ကို app ထဲမှာ ပါပြီးသားဖြစ်ပါတယ်။)
 - Official upstream code: [Ultimate Vocal Remover GUI](https://github.com/Anjok07/ultimatevocalremovergui)
   (MIT) နဲ့ Spleeter 2stems ONNX conversion အတွက်
   [sherpa-onnx-spleeter-2stems](https://huggingface.co/csukuangfj/sherpa-onnx-spleeter-2stems)
   (upstream [Spleeter](https://github.com/deezer/spleeter), MIT) ကို သုံးပါတယ်။
-  Bundled XLANCE MSR weights ကို MIT license ပါတဲ့ catalog entries မှသာ ရွေးထားပါတယ်။
+  GPU Support Pack နဲ့ Windows portable build ထဲက XLANCE MSR weights ကို MIT license ပါတဲ့
+  catalog entries မှသာ ရွေးထားပါတယ်။
   အခြား catalog models တွေမှာ non-commercial သို့မဟုတ် မဖော်ပြထားတဲ့ license ရှိနိုင်ပါတယ်။
 - Vocals/reverb/percussion တွေ 100% လုံးဝပျောက်မယ်လို့ အာမမခံနိုင်ပါ။
 - Chords က chroma template matching နဲ့ ခန့်မှန်းထားတဲ့ **major/minor triads** ပဲ ဖြစ်ပါတယ်။
@@ -255,9 +288,10 @@ src/rhythmokie/
   library.py           SQLite library, saved paths and recovery
   stream.py            WiFi HTTP/SSE playback-state server and manifest
   qr.py                Pure-Python QR encoder for scan-to-connect URL
+  support.py           GPU Support Pack config, download, checksum and runtime paths
   worker.py            JSON progress/result protocol
   engine/audio.py      FFmpeg decoding and WAV mixing
-  engine/separator.py  Legacy Demucs inference
+  engine/mixer.py      Shared PCM streaming mixer, resampler and PCM converter
   engine/analysis.py   Key/BPM/chord estimates
   engine/pipeline.py   Cache, action routing and per-job exports
   engine/model_ids.py  Model IDs, Spleeter/CPU default and device locks
@@ -266,19 +300,19 @@ src/rhythmokie/
   engine/youtube.py    Audio-only YouTube downloader
   engine/prepare.py    Download → instrumental + chords → ready library item
   engine/practice.py   Vocal/Rhythm toggle modes and complete practice assets
-  engine/guitar.py     Legacy rhythm-guitar role model
   resources/spleeter_models.json  Pinned Spleeter URLs, license and SHA-256 hashes
   resources/uvr_models.json  Pinned XLANCE MSR URLs, licenses and SHA-256 hashes
   engine/lyrics.py     Optional user lyrics and TXT/LRC import
   engine/song_links.py StudioMaj7/Chordie chord/lyric sheet import
   engine/sheet_alignment.py Estimated sheet timing and manual sync points
   ui/song_sheet.py     Complete chord/lyrics window with synchronized playback
+  ui/support_tab.py    One-button GPU Support Pack download and progress
+  ui/audio_engine.py   Shared PCM engine + dual QAudioSink output fan-out
   ui/stream_tab.py     WiFi stream toggle, IP/port/protocol details and QR
   ui/about_tab.py      Creator, CPU/GPU model and streaming summary
   ui/theme.py          Shared color profile 2, palette, controls and dialogs
 ```
 
 Reference APIs: [ONNX Runtime](https://onnxruntime.ai/docs/),
-[Demucs](https://github.com/facebookresearch/demucs),
 [Qt media player](https://doc.qt.io/qtforpython-6/PySide6/QtMultimedia/QMediaPlayer.html),
 [librosa](https://librosa.org/doc/latest/index.html).

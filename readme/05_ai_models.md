@@ -71,8 +71,14 @@ Vocals-only runs just the vocals checkpoint; `Instrumental` is calculated as the
 minus the estimated vocals, so no additional checkpoint is needed.
 
 Both XLANCE model modes require an NVIDIA CUDA GPU. The device selector is locked to CUDA for
-these modes, CPU selection is ignored with a clear message, and CUDA being unavailable is a
-clear error with no CPU fallback. Use Spleeter 2stems on CPU-only computers.
+these modes, CPU selection is ignored with a clear message, and CUDA being unavailable stops
+with this exact error and no CPU fallback:
+
+```text
+XLANCE MSR requires an NVIDIA CUDA GPU, but CUDA is unavailable. Choose Spleeter 2stems for CPU-only computers.
+```
+
+Use Spleeter 2stems on CPU-only computers.
 
 ## Runtime and build dependencies
 
@@ -85,22 +91,27 @@ clear error with no CPU fallback. Use Spleeter 2stems on CPU-only computers.
 | UVR6 | upstream git commit above (`uvr6` package) | Optional XLANCE VR/MDX/Roformer inference and model metadata |
 | PyTorch | 2.9.1+cu128 | Optional XLANCE NVIDIA CUDA inference (required, no CPU fallback) |
 | Torchaudio | 2.9.1+cu128 | PyTorch audio support for XLANCE |
-| Demucs | 4.0.1 | Compatibility for older libraries/jobs and legacy guitar mode |
 | librosa | `>=0.10.2,<0.12` | Chord/key/BPM analysis |
 | PySide6 | `>=6.7,<7` | Desktop UI and playback |
 
-The Linux and Windows builders pin Torch/Torchaudio 2.9.1 CUDA 12.8 wheels and bundle their
-CUDA runtime dependencies with the XLANCE UVR model files. XLANCE requires a compatible
-installed NVIDIA driver; a separate CUDA Toolkit is not required. Spleeter 2stems remains
-CPU-only and does not use the CUDA runtime. NVIDIA runtime license files are included under
-the application's third-party licenses.
+The Linux and Windows builders pin Torch/Torchaudio 2.9.1 CUDA 12.8 wheels. XLANCE requires
+a compatible installed NVIDIA driver; a separate CUDA Toolkit is not required. Spleeter
+2stems remains CPU-only and does not use the CUDA runtime. NVIDIA runtime license files are
+included under the application's third-party licenses.
 
-Both packaged apps include the Spleeter CPU weights (~78.6 MB) and XLANCE GPU weights
-(~1.64 GB), so they can separate offline without downloading model weights. A source
-installation downloads only the verified weights needed for the selected model to the
-user's app-data model cache on its first separation (`RHYTHMOKIE_SPLEETER_MODELS` and
-`RHYTHMOKIE_UVR_MODELS` override the cache locations). Audio, lyrics, chords and generated
-stems remain in the user's song library and are never copied into the builder image.
+The base Linux AppImage includes the Spleeter CPU weights (~78.6 MB) but not the XLANCE GPU
+models or CUDA runtime wheels. Support tab downloads the OS-specific GPU Support Pack
+(8 XLANCE models ~1.64 GB + CUDA wheels, ZIP ~4.77 GB) and verifies the ZIP and per-file
+checksums before enabling XLANCE GPU modes. NVIDIA GPU/driver (`nvidia-smi -L`) must also be
+present; the status is evaluated at runtime, and the pack can still be downloaded and
+checksum-verified on a computer without a GPU. Windows 11 GPU Support Pack contains install
+instructions only because the Windows portable ZIP already bundles the XLANCE weights and
+CUDA runtime. A source installation downloads only the verified weights needed for the
+selected model to the user's app-data model cache on its first separation
+(`RHYTHMOKIE_SPLEETER_MODELS` and `RHYTHMOKIE_UVR_MODELS` override the cache locations).
+Audio, lyrics, chords and generated stems remain in the user's song library and are never
+copied into the builder image. See [Support tab & GPU Support Pack](10_support_gpu_pack.md)
+for the complete download, verification, storage and pack-build guide.
 
 ## References and notices
 
@@ -112,3 +123,6 @@ stems remain in the user's song library and are never copied into the builder im
 - Exact model URLs, upstream revisions, declared license and hashes:
   `src/rhythmokie/resources/spleeter_models.json` and
   `src/rhythmokie/resources/uvr_models.json`.
+- GPU Support Pack metadata and runtime download/verification: `src/rhythmokie/support.py`,
+  `src/rhythmokie/resources/gpu_support.json`, and
+  [10_support_gpu_pack.md](10_support_gpu_pack.md).

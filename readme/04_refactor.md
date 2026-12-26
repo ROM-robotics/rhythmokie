@@ -5,10 +5,12 @@
 ```mermaid
 flowchart TB
     subgraph UI["PySide6 UI"]
-        MW["MainWindow<br/>playback · per-track toggles"]
+        MW["MainWindow<br/>tabs · playback · per-track toggles"]
         LP["LibraryPanel<br/>YouTube links · queue controls"]
         SS["SongSheetWindow<br/>fit lyrics · zoom scroll mode"]
-        MX["Future MixerPanel"]
+        ST["SupportTab<br/>GPU Support Pack download + verify"]
+        AO["Audio Output tab<br/>dual QAudioSink output"]
+        MX["Future hardware input + MixerPanel"]
     end
 
     subgraph Q["Sequential Processing Queue"]
@@ -33,12 +35,15 @@ flowchart TB
         LY["user_lyrics.json / sheets"]
     end
 
-    subgraph Assets["Builder / Application Bundle"]
-        MODELS["Bundled Spleeter CPU + XLANCE GPU weights<br/>MIT · SHA-256 verified"]
+    subgraph Assets["Application Bundle / Runtime Downloads"]
+        SPLEETER["Bundled Spleeter 2stems CPU ONNX<br/>~78.6 MB · MIT · SHA-256 verified"]
+        GPUPACK["GPU Support Pack ZIP (runtime download)<br/>XLANCE MSR 8 models + CUDA runtime wheels"]
     end
 
     MW --> LP
     MW --> SS
+    MW --> ST
+    MW --> AO
     LP --> QC
     QC --> LIB
     QC --> TASK
@@ -54,8 +59,9 @@ flowchart TB
     PR --> STEM
     SP --> STEM
     UVR --> STEM
-    MODELS --> SP
-    MODELS --> UVR
+    SPLEETER --> SP
+    GPUPACK -. runtime install .-> UVR
+    AO --> STEM
     SS --> LY
     MX -.future.-> PL
 
@@ -64,10 +70,10 @@ flowchart TB
     classDef worker fill:#00A8A8,stroke:#006B6B,color:#FFFFFF,stroke-width:2px;
     classDef data fill:#F6C945,stroke:#A37A00,color:#242220,stroke-width:2px;
     classDef future fill:#D946EF,stroke:#8B1AA3,color:#FFFFFF,stroke-width:2px,stroke-dasharray: 5 5;
-    class MW,LP,SS ui;
+    class MW,LP,SS,ST,AO ui;
     class QC,LIB,TASK queue;
     class JR,WK,YT,PL,SP,UVR,PR worker;
-    class SRC,STEM,LY,MODELS data;
+    class SRC,STEM,LY,SPLEETER,GPUPACK data;
     class MX future;
 ```
 
@@ -147,5 +153,7 @@ stateDiagram-v2
 | Worker | Song တစ်ပုဒ်လျှင် worker တစ်ခုဆောက် | Model ကို worker တစ်ခုတည်းမှာ cache လုပ်ပြီး batch queue ကို ဆက်တိုက် process လုပ်နိုင်တဲ့ long-lived worker သို့ တဖြည်းဖြည်း ရွှေ့ပါ |
 | UI | `MainWindow` ထဲမှာ player/chord/queue state များစွာ | Playback controller နဲ့ queue view model ကို ခွဲထုတ်ပါ |
 | Lyrics | `SongSheetWindow` က HTML render + timing | Rich text rendering ကို `FitLyricsView` နဲ့ ခွဲထားပြီး (ပြီးဆင်း) timing/highlight logic ကို သီးခြား presenter ထဲ ရွှေ့ပါ |
-| Streaming | WiFi Stream tab (default ON, QR, IP/port/protocol) | `stream.py` HTTP+SSE JSON state server; future Android client scan/connect |
+| Streaming | WiFi Stream tab (default ON, QR, IP/port/protocol) | `stream.py` HTTP+SSE JSON state server; `android_client_app/` Kotlin client scan/connect လုပ်ပြီး lyrics/chords realtime ပြတယ် |
+| Support / GPU Pack | Support tab runtime status + one-button download/checksum verify; base AppImage က CPU-only | Pack ZIP build/update နည်းကို [10_support_gpu_pack.md](10_support_gpu_pack.md) မှာ ကြည့်ပါ |
+| Audio output | Shared `StreamingMixer` + `AudioEngine` dual `QAudioSink` outputs | Per-device gain/mute/stems; future hardware input channels + recording bus |
 | Mixer | Pre-mixed vocal/rhythm WAV 4 modes | `engine/mix.py` mix graph + streaming `AudioMixerPlayer` ကို ထည့်ပါ |

@@ -46,16 +46,16 @@ def test_playback_modes_share_one_gain_when_clipping_is_possible(tmp_path):
 
 
 def test_practice_exports_full_song_modes_and_lyrics(
-    song, tmp_path, fake_separator, fake_practice_models
+    song, tmp_path, fake_spleeter_practice
 ):
     result = run(
         song,
         tmp_path / "out",
         tmp_path / "cache",
         "practice",
-        model="htdemucs",
         device="cpu",
     )
+    assert len(fake_spleeter_practice) == 1
     assert len(result["tracks"]) == 4 and result["practice_ready"]
     assert result["lyrics"]["status"] == "none"
     assert result["lyrics"]["segments"] == [] and result["lyrics"]["text"] == ""
@@ -69,15 +69,12 @@ def test_old_drum_bass_rhythm_action_is_no_longer_available(song, tmp_path):
         run(song, tmp_path / "out", tmp_path / "cache", "no_rhythm")
 
 
-def test_practice_export_uses_title_folder(
-    song, tmp_path, fake_separator, fake_practice_models
-):
+def test_practice_export_uses_title_folder(song, tmp_path, fake_spleeter_practice):
     result = run(
         song,
         tmp_path / "out",
         tmp_path / "cache",
         "practice",
-        model="htdemucs",
         device="cpu",
     )
     assert Path(result["folder"]) == tmp_path / "out" / "သီချင်း with spaces"
@@ -89,8 +86,7 @@ def test_practice_export_uses_title_folder(
 def test_no_link_does_not_download_lyrics(
     song,
     tmp_path,
-    fake_separator,
-    fake_practice_models,
+    fake_spleeter_practice,
     monkeypatch,
 ):
     def fail(*args):
@@ -102,7 +98,6 @@ def test_no_link_does_not_download_lyrics(
         tmp_path / "out",
         tmp_path / "cache",
         "practice",
-        model="htdemucs",
         device="cpu",
     )
     assert result["practice_ready"] and not result["lyrics"]["text"]

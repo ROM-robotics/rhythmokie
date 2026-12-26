@@ -36,7 +36,7 @@ def _setting_bool(settings, key: str, default: bool) -> bool:
     return bool(value)
 
 
-def qr_pixmap(payload: str, *, target: int = 232) -> QPixmap:
+def qr_pixmap(payload: str, *, target: int = 204) -> QPixmap:
     """Render a high-contrast QR code with the standard four-module quiet zone."""
     code = encode_qr(payload)
     matrix = code.matrix()
@@ -98,21 +98,22 @@ class StreamTab(QWidget):
 
     def _build(self, port: int) -> None:
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(8, 12, 8, 8)
-        layout.setSpacing(10)
+        layout.setContentsMargins(8, 8, 8, 6)
+        layout.setSpacing(6)
         title = QLabel("WiFi Stream · Android ဖုန်းတွေဆီ ပို့ရန်")
-        title.setStyleSheet("font-size: 19px; font-weight: 700;")
+        title.setStyleSheet("font-size: 17px; font-weight: 700;")
         layout.addWidget(title)
         description = QLabel(
             "Lyrics၊ chords နဲ့ playback state ကို တူညီတဲ့ WiFi ပေါ်က Android client တွေဆီ "
             "stream ပို့ပါတယ်။ Default အားဖြင့် ON ဖြစ်ပြီး ဒီ tab က checkbox နဲ့ OFF လုပ်နိုင်ပါတယ်။"
         )
         description.setWordWrap(True)
+        description.setStyleSheet("font-size: 12px;")
         layout.addWidget(description)
         body = QHBoxLayout()
-        body.setSpacing(18)
+        body.setSpacing(12)
         controls = QVBoxLayout()
-        controls.setSpacing(10)
+        controls.setSpacing(6)
         self.enabled = QCheckBox("Stream playback state over WiFi (default ON)")
         self.enabled.setObjectName("streamEnabled")
         self.enabled.toggled.connect(self._toggle)
@@ -120,8 +121,8 @@ class StreamTab(QWidget):
         card = QFrame()
         card.setObjectName("card")
         form = QFormLayout(card)
-        form.setContentsMargins(14, 12, 14, 12)
-        form.setSpacing(8)
+        form.setContentsMargins(10, 8, 10, 8)
+        form.setSpacing(4)
         self.ip_value = QLabel()
         self.ip_value.setObjectName("streamIpValue")
         self.ip_value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -155,6 +156,7 @@ class StreamTab(QWidget):
         )
         hint.setWordWrap(True)
         hint.setObjectName("muted")
+        hint.setStyleSheet("font-size: 12px;")
         controls.addWidget(hint)
         controls.addStretch(1)
         body.addLayout(controls, 1)

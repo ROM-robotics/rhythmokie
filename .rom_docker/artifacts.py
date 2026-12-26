@@ -22,7 +22,6 @@ INPUTS = (
     ".rom_docker/install_torch.py",
     "src/rhythmokie/resources/uvr_models.json",
     "src/rhythmokie/resources/spleeter_models.json",
-    "src/rhythmokie/engine/guitar.py",
 )
 APPIMAGE_TOOLS = ("appimagetool-x86_64.AppImage", "runtime-x86_64")
 

@@ -30,14 +30,14 @@ QWidget { color: @foreground; font-size: 14px; }
 QMainWindow, QDialog { background: @background; }
 QLabel { background: transparent; }
 QLabel#title, QLabel#sheetTitle { color: @button_primary_foreground; font-weight: 700; }
-QLabel#title { font-size: 30px; }
+QLabel#title { font-size: 24px; }
 QLabel#muted { color: @foreground_muted; }
 QLabel[headerLabel="true"] { color: @button_primary_foreground; }
 QLabel#currentChord { color: @indicator_active; font-weight: 700; }
 QFrame#card, QWidget#card { background: @surface; border: 1px solid @indicator_inactive;
                           border-radius: 14px; }
 QPushButton { background: @button_secondary; color: @button_secondary_foreground;
-              border: 1px solid @indicator_inactive; border-radius: 9px; padding: 10px 16px; }
+              border: 1px solid @indicator_inactive; border-radius: 8px; padding: 6px 12px; }
 QPushButton:hover { background: @button_secondary_hover; }
 QPushButton:pressed { background: @indicator_inactive; }
 QPushButton#primary, QPushButton:checked, QPushButton:default {
@@ -56,7 +56,7 @@ QPushButton:disabled, QPushButton#primary:disabled, QPushButton:checked:disabled
 }
 QLineEdit, QPlainTextEdit, QTextEdit, QTextBrowser, QComboBox, QSpinBox, QDoubleSpinBox {
     background: @surface_alt; color: @foreground; border: 1px solid @indicator_inactive;
-    border-radius: 7px; padding: 8px; selection-background-color: @button_primary;
+    border-radius: 6px; padding: 5px 7px; selection-background-color: @button_primary;
     selection-color: @button_primary_foreground;
 }
 QLineEdit:focus, QPlainTextEdit:focus, QTextBrowser:focus, QComboBox:focus {
@@ -70,16 +70,16 @@ QAbstractItemView { background: @surface_alt; color: @foreground;
     alternate-background-color: @surface; selection-background-color: @button_secondary_hover;
     selection-color: @foreground; outline: none; }
 QTableWidget { border: 1px solid @indicator_inactive; gridline-color: @background; }
-QTableWidget::item { padding: 5px; }
+QTableWidget::item { padding: 3px; }
 QTableWidget::item:selected { background: @button_secondary_hover; color: @foreground; }
 QHeaderView::section { background: @background; color: @foreground;
-                       border: 0; padding: 9px; font-weight: 600; }
+                       border: 0; padding: 6px; font-weight: 600; }
 QTableCornerButton::section { background: @background; border: 0; }
 QTabWidget::pane { background: @surface; border: 1px solid @indicator_inactive;
                    border-radius: 12px; top: -1px; }
 QTabBar::tab { background: @button_secondary; color: @foreground;
-              border: 1px solid @indicator_inactive; padding: 9px 16px;
-              border-top-left-radius: 7px; border-top-right-radius: 7px; margin-right: 4px; }
+              border: 1px solid @indicator_inactive; padding: 7px 13px;
+              border-top-left-radius: 7px; border-top-right-radius: 7px; margin-right: 3px; }
 QTabBar::tab:selected { background: @surface; border-bottom: 3px solid @indicator_active; }
 QTabBar::tab:hover { background: @button_secondary_hover; }
 QProgressBar { background: @button_disabled; color: @foreground;
@@ -108,8 +108,8 @@ QMenu::item { padding: 7px 20px; }
 QMenu::item:disabled { color: @button_disabled_foreground; }
 QToolTip { background: @surface; color: @foreground;
            border: 1px solid @indicator_inactive; padding: 6px; }
-QGroupBox { border: 1px solid @indicator_inactive; border-radius: 9px; margin-top: 12px; }
-QCheckBox, QRadioButton { spacing: 8px; }
+QGroupBox { border: 1px solid @indicator_inactive; border-radius: 8px; margin-top: 9px; }
+QCheckBox, QRadioButton { spacing: 6px; }
 QCheckBox::indicator:checked, QRadioButton::indicator:checked { background: @indicator_active; }
 """
 for _name in sorted(COLORS, key=len, reverse=True):

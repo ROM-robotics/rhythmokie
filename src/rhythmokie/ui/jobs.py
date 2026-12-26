@@ -4,7 +4,9 @@ import signal
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QProcess, Signal
+from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, Signal
+
+from rhythmokie import support
 
 
 def worker_command(arguments: list[str]) -> tuple[str, list[str]]:
@@ -55,6 +57,10 @@ class JobRunner(QObject):
         self._error = None
         self._cancelled = False
         self._settled = False
+        environment = QProcessEnvironment.systemEnvironment()
+        for key, value in support.worker_env_overrides().items():
+            environment.insert(key, value)
+        self.process.setProcessEnvironment(environment)
         program, args = worker_command(arguments)
         self.process.start(program, args)
 

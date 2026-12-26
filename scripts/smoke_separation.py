@@ -11,7 +11,7 @@ from rhythmokie.engine.pipeline import run
 
 with tempfile.TemporaryDirectory(prefix="rhythmokie-smoke-") as temporary:
     root = Path(temporary)
-    # Spleeter weights use the app model cache; legacy actions use the PyTorch cache.
+    # Spleeter weights use the app model cache; UVR models use their own cache.
     print(
         "Model caches:",
         os.environ.get("RHYTHMOKIE_SPLEETER_MODELS", "default Spleeter cache"),
@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory(prefix="rhythmokie-smoke-") as temporary:
     audio = 0.1 * np.sin(2 * np.pi * 220 * time) + 0.05 * np.sin(2 * np.pi * 330 * time)
     source = root / "input.wav"
     sf.write(source, np.column_stack((audio, audio)), sr)
-    for action in ("no_vocals", "analyze", "practice"):
+    for action in ("practice",):
         result = run(source, root / "output", root / "cache", action, device="cpu", report=print)
         info = sf.info(result["audio"])
         assert info.frames == len(time), info

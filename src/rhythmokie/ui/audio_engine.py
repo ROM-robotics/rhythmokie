@@ -9,7 +9,6 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QTimer, QUrl, Signal
 from PySide6.QtMultimedia import (
-    QAudio,
     QAudioFormat,
     QAudioSink,
     QMediaDevices,
@@ -44,9 +43,30 @@ def _device_id(device) -> str:
         pass
     try:
         raw = device.id()
+    except Exception:
+        return ""
+    if isinstance(raw, bytes):
+        return raw.decode("utf-8", errors="replace")
+    try:
         return bytes(raw).decode("utf-8", errors="replace")
     except Exception:
-        return str(device.id())
+        try:
+            return str(raw.data(), "utf-8", errors="replace")
+        except Exception:
+            return str(raw)
+
+
+def _is_no_error(error) -> bool:
+    if error is None:
+        return True
+    try:
+        if error == 0 or getattr(error, "value", None) == 0:
+            return True
+    except Exception:
+        pass
+    if getattr(error, "name", None) == "NoError":
+        return True
+    return str(error).endswith("NoError")
 
 
 def _device_name(device) -> str:
@@ -80,7 +100,9 @@ def list_output_devices() -> list[OutputDevice]:
         seen.add(device_id)
         is_default = device_id == default_id
         try:
-            is_default = is_default or bool(device.isDefault())
+            checker = device.isDefault
+            value = checker() if callable(checker) else checker
+            is_default = is_default or bool(value)
         except Exception:
             pass
         result.append(OutputDevice(id=device_id, name=_device_name(device), is_default=is_default))
@@ -182,15 +204,16 @@ class AudioOutputSink:
         )
         self.sink = QAudioSink(device, qformat, parent)
         bytes_per_frame = max(1, int(qformat.bytesPerFrame()))
+        self.max_block_bytes = self.converter.max_output_frames * bytes_per_frame
         target_buffer = max(
-            bytes_per_frame * int(qformat.sampleRate()) * 120 // 1000,
+            bytes_per_frame * int(qformat.sampleRate()) * 200 // 1000,
+            self.max_block_bytes * 3,
             16384,
         )
         try:
             self.sink.setBufferSize(target_buffer)
         except Exception:
             pass
-        self.max_block_bytes = self.converter.max_output_frames * bytes_per_frame
         self._io_device = None
 
     @property
@@ -203,9 +226,9 @@ class AudioOutputSink:
             raise RuntimeError(f"Cannot open audio output: {self.name}")
         try:
             error = self.sink.error()
-        except Exception:
-            error = QAudio.Error.NoError
-        if error != QAudio.Error.NoError:
+        except Exception as error:
+            raise RuntimeError(f"Audio output error on {self.name}: {error}") from error
+        if not _is_no_error(error):
             self.close()
             raise RuntimeError(f"Audio output error on {self.name}: {error}")
 
@@ -391,6 +414,9 @@ class AudioEngine(QObject):
         self._refresh_devices()
         self.outputsChanged.emit()
         if self._state != QMediaPlayer.PlaybackState.PlayingState:
+            return
+        available = {device.id for device in self._output_devices}
+        if self._sinks and all(sink.device_id in available for sink in self._sinks):
             return
         position = self._current_position_ms()
         self._stop_outputs()

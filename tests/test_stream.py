@@ -236,7 +236,19 @@ def test_about_tab_names_company_models_and_streaming(app):
     labels = [label.text() for label in tab.findChildren(QLabel)]
     text = "\n".join(labels)
     assert "R O M  D Y N A M I C S  Co.,Ltd" in text
-    for keyword in ("Spleeter 2stems", "CPU", "XLANCE MSR", "CUDA", "WiFi", "QR", "Android"):
+    for keyword in (
+        "Spleeter 2stems",
+        "CPU",
+        "XLANCE MSR",
+        "CUDA",
+        "WiFi",
+        "QR",
+        "Android",
+        "Headphone",
+        "Speaker",
+        "hardware",
+        "recording",
+    ):
         assert keyword in text
     tab.deleteLater()
     app.processEvents()

@@ -118,7 +118,9 @@ android_client_app/build/RhythmokieClient-debug.apk
 - compileSdk / targetSdk: `36`
 - Permissions: `INTERNET`, `CAMERA`
 - Debug signing: APK Signature Scheme v2 verified
-- Size: ~3.5 MB
+- Size: ~3.9 MB
+- `android_client_app/.gitignore` က `build/RhythmokieClient-debug.apk` ကို ignore မလုပ်ဘဲ
+  trackable ထားပါတယ်; build reports/cache တွေကိုသာ ignore လုပ်ပါတယ်
 
 Install လုပ်ရန်—
 
