@@ -41,7 +41,8 @@ COPY pyproject.toml README.md LICENSE /opt/rhythmokie/
 COPY src/rhythmokie /opt/rhythmokie/src/rhythmokie
 COPY .rom_docker/requirements-build.txt .rom_docker/constraints-cuda.txt \
     .rom_docker/models.json .rom_docker/prepare_models.py \
-    .rom_docker/prepare_uvr_assets.py .rom_docker/install_torch.py \
+    .rom_docker/prepare_uvr_assets.py .rom_docker/prepare_spleeter_assets.py \
+    .rom_docker/install_torch.py \
     /opt/rhythmokie/.rom_docker/
 
 RUN /opt/python3.11/bin/python3.11 -m venv /opt/venv
@@ -60,17 +61,19 @@ RUN python -m pip install --no-cache-dir --no-build-isolation \
     && python -m pip check \
     && python -m pip freeze --all > /opt/venv/installed-packages.txt
 
-# BuildKit cache retains fully verified model files if a later build stage is interrupted.
-RUN --mount=type=cache,id=rhythmokie-uvr-models,target=/downloads/uvr-cache \
+# WiFi stream/QR use Python stdlib and existing PySide6 modules (no extra packages).
+
+# BuildKit cache retains verified Spleeter and UVR model files across interrupted builds.
+RUN --mount=type=cache,id=rhythmokie-ai-models,target=/downloads/ai-models-cache \
     python /opt/rhythmokie/.rom_docker/prepare_models.py \
-        --source /opt/rhythmokie --models /downloads/uvr-cache
-RUN --mount=type=cache,id=rhythmokie-uvr-models,target=/downloads/uvr-cache \
+        --source /opt/rhythmokie --models /downloads/ai-models-cache
+RUN --mount=type=cache,id=rhythmokie-ai-models,target=/downloads/ai-models-cache \
     mkdir -p /opt/rhythmokie-assets/models \
-    && cp -a /downloads/uvr-cache/. /opt/rhythmokie-assets/models/
+    && cp -a /downloads/ai-models-cache/. /opt/rhythmokie-assets/models/
 
 # Tool helper changes and failed tool downloads do not invalidate the model layer.
 COPY .rom_docker/build_tools.py .rom_docker/artifacts.py .rom_docker/check_models.py \
-    .rom_docker/prepare_uvr_assets.py \
+    .rom_docker/prepare_uvr_assets.py .rom_docker/prepare_spleeter_assets.py \
     /opt/rhythmokie/.rom_docker/
 RUN python /opt/rhythmokie/.rom_docker/build_tools.py \
     --output /opt/rhythmokie-assets/tools --tool appimagetool-x86_64.AppImage

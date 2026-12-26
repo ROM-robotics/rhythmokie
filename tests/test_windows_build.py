@@ -60,3 +60,40 @@ def test_zip_only_contains_staged_application_and_checksum(tmp_path):
         }
     expected = hashlib.sha256(archive.read_bytes()).hexdigest()
     assert archive.with_suffix(".zip.sha256").read_text().startswith(expected)
+
+
+def test_bundled_model_weights_are_allowed_but_unrelated_models_are_rejected(tmp_path):
+    bundle = tmp_path / "bundle"
+    uvr = bundle / "_internal/rhythmokie/resources/models/uvr/MDX_Net_Models"
+    spleeter = bundle / "_internal/rhythmokie/resources/models/spleeter"
+    runtime_data = bundle / "_internal/onnxruntime/datasets"
+    uvr.mkdir(parents=True)
+    spleeter.mkdir(parents=True)
+    runtime_data.mkdir(parents=True)
+    (uvr / "xlance_vox_mss.ckpt").write_bytes(b"bundled UVR weight")
+    (spleeter / "accompaniment.onnx").write_bytes(b"bundled Spleeter weight")
+    (runtime_data / "sigmoid.onnx").write_bytes(b"package fixture")
+    windows.ensure_no_user_data(bundle)
+    stray = bundle / "_internal/rhythmokie/resources/extra.onnx"
+    stray.write_bytes(b"unexpected model")
+    with pytest.raises(RuntimeError, match="User data or model checkpoint"):
+        windows.publish_zip(bundle, tmp_path)
+
+
+def test_prepare_spleeter_models_runs_verified_asset_helper(tmp_path, monkeypatch):
+    calls = []
+
+    def run(arguments, check):
+        calls.append((arguments, check))
+        destination = Path(arguments[arguments.index("--destination") + 1])
+        destination.mkdir(parents=True)
+        (destination / "accompaniment.onnx").write_bytes(b"model fixture")
+
+    monkeypatch.setattr(windows.subprocess, "run", run)
+    models = windows.prepare_spleeter_models(tmp_path)
+    assert models == tmp_path / "resources" / "models" / "spleeter"
+    arguments, check = calls[0]
+    assert arguments[1].endswith(".rom_docker/prepare_spleeter_assets.py")
+    assert arguments[arguments.index("--source") + 1] == str(windows.PROJECT)
+    assert arguments[arguments.index("--destination") + 1] == str(models)
+    assert check is True

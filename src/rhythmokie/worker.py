@@ -20,7 +20,7 @@ def main() -> int:
     parser.add_argument("--cache", type=Path)
     parser.add_argument("--action")
     parser.add_argument("--model")
-    parser.add_argument("--device", default="auto")
+    parser.add_argument("--device", default="cpu")
     args = parser.parse_args()
     if args.library and not args.song:
         parser.error("--library requires --song")
@@ -40,8 +40,12 @@ def main() -> int:
         # Third-party output belongs on stderr, never mixed into the protocol.
         with contextlib.redirect_stdout(sys.stderr):
 
-            def report(message):
-                emit("progress", message=message)
+            from rhythmokie.engine.progress import Progress
+
+            def emit_progress(message, percent):
+                emit("progress", message=message, percent=percent)
+
+            report = Progress(emit_progress)
 
             if args.lyrics_url:
                 from rhythmokie.engine.song_links import fetch_song_sheet
@@ -52,6 +56,7 @@ def main() -> int:
 
                 result = prepare_song(args.library, args.song, report)
             else:
+                from rhythmokie.engine.model_ids import DEFAULT_MODEL
                 from rhythmokie.engine.pipeline import run
 
                 result = run(
@@ -59,7 +64,7 @@ def main() -> int:
                     args.output,
                     args.cache,
                     args.action,
-                    args.model or ("xlance-msr" if args.action == "practice" else "htdemucs"),
+                    args.model or (DEFAULT_MODEL if args.action == "practice" else "htdemucs"),
                     args.device,
                     report=report,
                 )

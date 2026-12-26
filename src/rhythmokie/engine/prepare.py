@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Callable
 
 from rhythmokie.engine.pipeline import run
+from rhythmokie.engine.progress import HookedProgress, progress_scoped, progress_update
 from rhythmokie.engine.youtube import download_audio
 from rhythmokie.library import Library
 
@@ -50,9 +51,13 @@ def prepare_song(root: Path, song_id: str, report: Callable[[str], None]) -> dic
     directory.mkdir(parents=True, exist_ok=True)
     try:
         source = library.path(song["source"]) if song["source"] else None
+        pipeline_start = 0.0
         if source is None or not source.is_file():
             library.update(song_id, status="downloading", error="")
-            source, title = download_audio(song["url"], directory, report)
+            source, title = download_audio(
+                song["url"], directory, progress_scoped(report, 0, 15)
+            )
+            pipeline_start = 15.0
             library.update(song_id, title=title, source=library.relative(source))
             if not song.get("folder") and title and title != song["url"]:
                 directory = library.assign_title_folder(song_id, title)
@@ -61,10 +66,11 @@ def prepare_song(root: Path, song_id: str, report: Callable[[str], None]) -> dic
             directory = library.assign_title_folder(song_id, song["title"])
             source = library.path(library.get(song_id)["source"])
         library.update(song_id, status="separating", error="")
+        progress_update(report, pipeline_start, "Starting audio separation…")
 
         stage = "separating"
 
-        def progress(message):
+        def advance_stage(message):
             nonlocal stage
             next_stage = stage
             if message.startswith("Estimating key"):
@@ -72,7 +78,8 @@ def prepare_song(root: Path, song_id: str, report: Callable[[str], None]) -> dic
             if next_stage != stage:
                 stage = next_stage
                 library.update(song_id, status=stage)
-            report(message)
+
+        pipeline_report = progress_scoped(report, pipeline_start, 100)
 
         result = run(
             source,
@@ -81,7 +88,7 @@ def prepare_song(root: Path, song_id: str, report: Callable[[str], None]) -> dic
             "practice",
             model=song["model"],
             device=song["device"],
-            report=progress,
+            report=HookedProgress(pipeline_report, advance_stage),
         )
         result = _flatten_song_folder(result, directory)
         library.update(

@@ -1,0 +1,26 @@
+{
+  "model_id": "spleeter-2stems",
+  "display_name": "Spleeter 2stems",
+  "repository": "csukuangfj/sherpa-onnx-spleeter-2stems",
+  "revision": "7001ba316a615cacddb3f9ef3ec416661a277e26",
+  "upstream_repository": "deezer/spleeter",
+  "upstream_revision": "v1.4.0",
+  "license": "MIT",
+  "license_url": "https://raw.githubusercontent.com/deezer/spleeter/v1.4.0/LICENSE",
+  "license_file": "SPLEETER-LICENSE.txt",
+  "license_sha256": "b15e40c921ec6fe997e0d88ddab9c26fb915bebbbb9496530d3f98f317d4325a",
+  "models": [
+    {
+      "stem": "vocals",
+      "file": "vocals.onnx",
+      "size": 39318336,
+      "sha256": "bdc16ab6bf6117ddd4842c19e80e40e2be188fc555295064d424616b0224ac97"
+    },
+    {
+      "stem": "accompaniment",
+      "file": "accompaniment.onnx",
+      "size": 39318343,
+      "sha256": "671ace17acd3720674a2bc14de32ac6292453dec20d9eb0ba4255d4ad8e3d8c0"
+    }
+  ]
+}

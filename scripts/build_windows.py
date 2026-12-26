@@ -144,13 +144,50 @@ def prepare_uvr_models(cache: Path) -> Path:
     return models
 
 
+def prepare_spleeter_models(cache: Path) -> Path:
+    models = cache / "resources" / "models" / "spleeter"
+    subprocess.run(
+        [
+            sys.executable,
+            str(PROJECT / ".rom_docker" / "prepare_spleeter_assets.py"),
+            "--source",
+            str(PROJECT),
+            "--destination",
+            str(models),
+        ],
+        check=True,
+    )
+    return models
+
+
 def ensure_no_user_data(bundle: Path) -> None:
     forbidden_names = {"library.sqlite3", "user_lyrics.json", "lyrics.json", "chords.json"}
+    bundled_model_paths = {
+        ("rhythmokie", "resources", "models", "uvr"): {".ckpt"},
+        ("rhythmokie", "resources", "models", "spleeter"): {".onnx"},
+    }
     for path in bundle.rglob("*"):
-        if path.is_file() and (
-            path.name.lower() in forbidden_names
-            or path.suffix.lower() in {".ckpt", ".th", ".safetensors", ".lrc", ".sqlite3"}
-        ):
+        if not path.is_file():
+            continue
+        relative = path.relative_to(bundle)
+        parts = relative.parts
+        if parts and parts[0] == "_internal":
+            parts = parts[1:]
+        suffix = path.suffix.lower()
+        if path.name.lower() in forbidden_names:
+            raise RuntimeError(f"User data or model checkpoint found in application bundle: {path}")
+        allowed = any(
+            parts[: len(prefix)] == prefix and suffix in suffixes
+            for prefix, suffixes in bundled_model_paths.items()
+        )
+        # onnxruntime/onnx wheels ship small .onnx graphs as package data.
+        library_onnx = suffix == ".onnx" and bool(parts) and parts[0] in {"onnx", "onnxruntime"}
+        model_suffixes = {".ckpt", ".th", ".safetensors", ".onnx"}
+        if (
+            suffix in model_suffixes
+            and not allowed
+            and not library_onnx
+        ) or suffix in {".lrc", ".sqlite3"}:
             raise RuntimeError(f"User data or model checkpoint found in application bundle: {path}")
 
 
@@ -176,6 +213,7 @@ def build(source: Path, output: Path, cache: Path) -> Path:
         raise RuntimeError("Build this target using native 64-bit Windows and Python x64.")
     resources = prepare_resources(cache)
     uvr_models = prepare_uvr_models(cache)
+    spleeter_models = prepare_spleeter_models(cache)
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="rhythmokie-windows-", dir=output) as temporary:
         work = Path(temporary)
@@ -208,6 +246,16 @@ def build(source: Path, output: Path, cache: Path) -> Path:
             str(staging),
             "--hidden-import",
             "rhythmokie.worker",
+            "--hidden-import",
+            "rhythmokie.engine.spleeter_separation",
+            "--hidden-import",
+            "rhythmokie.stream",
+            "--hidden-import",
+            "rhythmokie.qr",
+            "--hidden-import",
+            "rhythmokie.ui.stream_tab",
+            "--hidden-import",
+            "rhythmokie.ui.about_tab",
         ]
         for name in ("ffmpeg.exe", "ffprobe.exe"):
             args += ["--add-binary", f"{resources / 'bin' / name}{os.pathsep}."]
@@ -230,7 +278,12 @@ def build(source: Path, output: Path, cache: Path) -> Path:
                 source / "src/rhythmokie/resources/uvr_models.json",
                 "rhythmokie/resources",
             ),
+            (
+                source / "src/rhythmokie/resources/spleeter_models.json",
+                "rhythmokie/resources",
+            ),
             (uvr_models, "rhythmokie/resources/models/uvr"),
+            (spleeter_models, "rhythmokie/resources/models/spleeter"),
         ):
             args += ["--add-data", f"{path}{os.pathsep}{destination}"]
         for name in COLLECT_PACKAGES:
@@ -262,8 +315,8 @@ def build(source: Path, output: Path, cache: Path) -> Path:
     (bundle / "README-Windows.txt").write_text(
         "Extract this entire ZIP and run Rhythmokie.exe. Keep _internal beside the executable.\n"
         "Your library, downloaded lyrics/chords and song files are stored on your computer.\n"
-        "UVR6 XLANCE MSR model weights are included.\n"
-        "Additional models may download when selected.\n"
+        "Spleeter 2stems CPU vocal-removal weights are included and selected by default.\n"
+        "UVR6 XLANCE MSR GPU model weights are also included.\n"
         "Third-party licenses: _internal/rhythmokie/resources/licenses.\n",
         encoding="utf-8",
     )

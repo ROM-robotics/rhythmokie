@@ -56,6 +56,11 @@ done
     --workpath "$work_directory/pyinstaller" --specpath "$work_directory" \
     --paths "$work_directory/source/src" \
     --hidden-import rhythmokie.worker \
+    --hidden-import rhythmokie.engine.spleeter_separation \
+    --hidden-import rhythmokie.stream \
+    --hidden-import rhythmokie.qr \
+    --hidden-import rhythmokie.ui.stream_tab \
+    --hidden-import rhythmokie.ui.about_tab \
     --hidden-import uvr6.cli \
     --add-binary '/usr/bin/ffmpeg:.' --add-binary '/usr/bin/ffprobe:.' \
     --add-data '/usr/share/fonts/truetype/padauk:rhythmokie/resources/fonts' \
@@ -64,7 +69,9 @@ done
     --add-data "$source_root/LICENSE:rhythmokie/resources/licenses/rhythmokie" \
     --add-data "$work_directory/nvidia-licenses:rhythmokie/resources/licenses/nvidia" \
     --add-data "$source_root/src/rhythmokie/resources/uvr_models.json:rhythmokie/resources" \
+    --add-data "$source_root/src/rhythmokie/resources/spleeter_models.json:rhythmokie/resources" \
     --add-data "$image_assets/models/uvr:rhythmokie/resources/models/uvr" \
+    --add-data "$image_assets/models/spleeter:rhythmokie/resources/models/spleeter" \
     "${collector_args[@]}" "$work_directory/source/src/rhythmokie/__main__.py"
 
 portable_root="$build_root/portable/rhythmokie"

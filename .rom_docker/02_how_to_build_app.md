@@ -38,7 +38,9 @@ docker run --rm --network none \
 ```
 
 Output နဲ့ cache သုံးပုံကတော့ Ubuntu 22.04 build အတိုင်းပဲ ဖြစ်ပါတယ်။ `portable` mode လိုရင်
-နောက်ဆုံး argument ကို `portable` ပြောင်းပါ။
+နောက်ဆုံး argument ကို `portable` ပြောင်းပါ။ AppImage/portable app ထဲမှာ WiFi Stream tab
+(default port 8765၊ QR နဲ့ HTTP+SSE Android streaming) နဲ့ About tab ပါပြီး stream/QR အတွက်
+build script က module တွေကို အလိုအလျောက် ထည့်ပေးပါတယ်။
 
 Source ကို read-only mount လုပ်ထားပြီး AppImage/binary output က host ရဲ့ `build/` ထဲမှာ
 ထွက်ပါတယ်။ `.rom_docker/dl/` ကို artifacts cache အဖြစ် mount ပြန်သုံးပါတယ်။ Host UID/GID
@@ -89,7 +91,8 @@ APPIMAGE_EXTRACT_AND_RUN=1 ./build/Rhythmokie-x86_64.AppImage
 
 User ရဲ့ lyrics/chords၊ song library နဲ့ downloaded songs တွေကို **image/AppImage ထဲ
 မထည့်ပါ**။ အဲဒီ data တွေက user computer ပေါ်မှာပဲ သိမ်းပါတယ်။ UVR6 XLANCE MSR model weights
-နဲ့ လိုင်စင် notices တွေကတော့ builder image မှတစ်ဆင့် AppImage ထဲပါဝင်ပါတယ်။ ဒါကြောင့်
+နဲ့ လိုင်စင် notices တွေကတော့ builder image မှတစ်ဆင့် AppImage ထဲပါဝင်ပါတယ်။ Spleeter
+2stems CPU weights (~78.6 MB) နဲ့ UVR6 XLANCE MSR GPU weights (~1.64 GB) နှစ်မျိုးလုံးပါဝင်ပြီး
 packaged app မှာ model weights ကို ပထမ run အချိန် ထပ် download လုပ်စရာမလိုပါ။
 
 Build script က source dependency/model inputs နဲ့ image manifest မကိုက်ရင် image ပြန် build

@@ -17,6 +17,7 @@ class JobRunner(QObject):
     """Keep Qt responsive and allow cancellation during model loading/inference."""
 
     progress = Signal(str)
+    progress_percent = Signal(float)
     succeeded = Signal(dict)
     failed = Signal(str)
     cancelled = Signal()
@@ -93,6 +94,14 @@ class JobRunner(QObject):
                 kind = event.get("event")
                 if kind == "progress":
                     self.progress.emit(event["message"])
+                    value = event.get("percent")
+                    if value is not None:
+                        try:
+                            percent = float(value)
+                        except (TypeError, ValueError):
+                            percent = None
+                        if percent is not None:
+                            self.progress_percent.emit(max(0.0, min(100.0, percent)))
                 elif kind == "result":
                     self._result = event["result"]
                 elif kind == "error":

@@ -29,9 +29,21 @@ def until(app, predicate, seconds=15):
 
 def test_window_file_result_keeps_chords_in_song_window(app, song, tmp_path):
     window = MainWindow(library_root=tmp_path / "library")
-    assert window.model.count() == 2
-    assert window.model.itemData(0) == "xlance-msr"
-    assert window.model.itemData(1) == "xlance-msr-vocals"
+    assert window.model.count() == 3
+    assert window.model.itemData(0) == "spleeter-2stems"
+    assert window.model.itemData(1) == "xlance-msr"
+    assert window.model.itemData(2) == "xlance-msr-vocals"
+    assert window.device.currentData() == "cpu"
+    assert not window.device.isEnabled()
+    assert window.library_panel.options() == ("spleeter-2stems", "cpu")
+    window.model.setCurrentIndex(1)
+    assert window.device.currentData() == "cuda"
+    assert window.library_panel.options() == ("xlance-msr", "cuda")
+    window.model.setCurrentIndex(2)
+    assert window.device.currentData() == "cuda"
+    assert window.library_panel.options() == ("xlance-msr-vocals", "cuda")
+    window.model.setCurrentIndex(0)
+    assert window.device.currentData() == "cpu"
     assert all(not button.isEnabled() for button in window.action_buttons)
     window.load_source(song)
     assert all(button.isEnabled() for button in window.action_buttons)
@@ -142,7 +154,7 @@ def test_ready_library_song_loads_chords_and_survives_restart(
     assert window.song_window is not None and window.song_window.isVisible()
     assert "imported timestamps" in window.song_window.info.text()
     assert "Last lyric line" in window.song_window.document.toPlainText()
-    assert window._queue_busy and window.progress.maximum() == 0
+    assert window._queue_busy and window.progress.maximum() == 100
     window._queue_activity(False)
     window.close()
     app.processEvents()
@@ -333,6 +345,34 @@ def test_local_sheet_is_saved_in_user_app_data_and_reloaded(
     window.close()
 
 
+def test_processing_percentage_is_numeric_and_visualizer_tracks_playback(
+    app, tmp_path, save_ready, monkeypatch
+):
+    window = MainWindow(library_root=tmp_path / "library")
+    library = window.library_panel.controller.library
+    library.enqueue("https://youtu.be/aaaaaaaaaaa")
+    result = save_ready(library, "aaaaaaaaaaa")
+    monkeypatch.setattr(window.player, "play", lambda: None)
+    window._library_song_selected(result)
+    sheet = window.song_window
+    assert sheet is not None and sheet.equalizer is not None
+    assert sheet.equalizer.isVisible()
+    window._queue_activity(True)
+    window._status("Removing vocal…")
+    window._progress_percent(37.4)
+    assert window.progress.maximum() == 100
+    assert window.progress.value() == 37
+    assert window.progress.text() == "37%"
+    assert "37%" in window.status.text()
+    window._playback_changed(QMediaPlayer.PlaybackState.PlayingState)
+    assert window.equalizer.is_active and sheet.equalizer.is_active
+    assert sheet.equalizer.bar_heights()
+    window._playback_changed(QMediaPlayer.PlaybackState.PausedState)
+    assert not window.equalizer.is_active and not sheet.equalizer.is_active
+    window._queue_activity(False)
+    window.close()
+
+
 def test_song_sheet_can_toggle_individual_uvr_stems(app, tmp_path, save_ready):
     window = MainWindow(library_root=tmp_path / "library")
     library = window.library_panel.controller.library
@@ -366,3 +406,72 @@ def test_song_sheet_can_toggle_individual_uvr_stems(app, tmp_path, save_ready):
     assert not window.vocal_button.isEnabled() and not window.rhythm_button.isEnabled()
     window.close()
     app.processEvents()
+
+
+def test_wifi_stream_and_about_tabs(app, tmp_path, save_ready, monkeypatch):
+    import json
+    import socket
+    import urllib.request
+
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QLabel
+
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+    sock.close()
+    settings = QSettings()
+    previous_enabled = settings.value("stream/enabled")
+    previous_port = settings.value("stream/port")
+    settings.remove("stream/enabled")
+    settings.setValue("stream/port", port)
+    monkeypatch.setenv("RHYTHMOKIE_STREAM_IP", "192.168.1.50")
+    window = MainWindow(library_root=tmp_path / "library")
+    try:
+        titles = [window.source_tabs.tabText(i) for i in range(window.source_tabs.count())]
+        assert titles[-2:] == ["WiFi Stream", "About"]
+        tab = window.stream_tab
+        assert tab.enabled.isChecked()
+        assert tab.server is not None and tab.server.running
+        assert tab.ip_value.text() == "192.168.1.50"
+        assert tab.port_value.value() == tab.server.port == port
+        assert "HTTP + SSE" in tab.protocol_value.text()
+        assert not tab.qr_label.pixmap().isNull()
+        assert "ON" in tab.status.text()
+
+        library = window.library_panel.controller.library
+        library.enqueue("https://youtu.be/aaaaaaaaaaa")
+        result = save_ready(library, "aaaaaaaaaaa")
+        window._completed(result)
+        window._position_changed(500)
+        with urllib.request.urlopen(
+            f"http://127.0.0.1:{tab.server.port}/state", timeout=3
+        ) as response:
+            state = json.loads(response.read())
+        assert state["title"] == "Test song"
+        assert state["position_ms"] == 500
+        assert state["playing"] is False
+        assert state["current"]["line"] == "Last lyric line"
+        assert state["current"]["chord"] == "Am"
+        assert [line["text"] for line in state["lyrics"]["lines"]] == [
+            "First lyric line",
+            "Last lyric line",
+        ]
+
+        about_text = "\n".join(
+            label.text() for label in window.about_tab.findChildren(QLabel)
+        )
+        assert "R O M  D Y N A M I C S  Co.,Ltd" in about_text
+        assert "Spleeter 2stems" in about_text and "CUDA" in about_text
+        assert "WiFi" in about_text and "QR" in about_text
+    finally:
+        window.close()
+        if previous_enabled is None:
+            settings.remove("stream/enabled")
+        else:
+            settings.setValue("stream/enabled", previous_enabled)
+        if previous_port is None:
+            settings.remove("stream/port")
+        else:
+            settings.setValue("stream/port", previous_port)
+        app.processEvents()

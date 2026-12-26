@@ -1,4 +1,4 @@
-"""Download and verify the UVR model bundle during the builder image build."""
+"""Download and verify the bundled Spleeter and UVR model sets during image build."""
 
 import argparse
 import json
@@ -6,10 +6,10 @@ from pathlib import Path
 
 
 def prepare(source: Path, models: Path) -> None:
+    from prepare_spleeter_assets import prepare as prepare_spleeter
     from prepare_uvr_assets import prepare as prepare_uvr
 
-    destination = models / "uvr"
-    prepare_uvr(source, destination)
+    prepare_uvr(source, models / "uvr")
     catalog = json.loads(
         (source / "src/rhythmokie/resources/uvr_models.json").read_text(encoding="utf-8")
     )
@@ -17,6 +17,7 @@ def prepare(source: Path, models: Path) -> None:
         json.dumps(catalog, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
     )
+    prepare_spleeter(source, models / "spleeter")
 
 
 if __name__ == "__main__":

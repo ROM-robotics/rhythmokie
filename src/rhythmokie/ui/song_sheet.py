@@ -26,6 +26,7 @@ from rhythmokie.engine.lyrics import parse_lyrics
 from rhythmokie.engine.sheet_alignment import sheet_rows as sheet_rows
 from rhythmokie.engine.sheet_alignment import sheet_timeline
 from rhythmokie.ui.chord_display import AnimatedChord
+from rhythmokie.ui.equalizer import EqualizerWidget
 from rhythmokie.ui.stem_controls import StemControls
 from rhythmokie.ui.theme import COLORS, ProfileBackground, apply_theme
 
@@ -318,6 +319,8 @@ class SongSheetWindow(QMainWindow):
         self.title.setStyleSheet("font-size: 23px; font-weight: 700;")
         layout.addWidget(self.title)
         controls = QHBoxLayout()
+        self.equalizer = EqualizerWidget(self)
+        controls.addWidget(self.equalizer)
         self.vocal_button = QPushButton("Vocal: Off")
         self.vocal_button.setCheckable(True)
         self.vocal_button.toggled.connect(self.vocal_requested)
@@ -332,6 +335,7 @@ class SongSheetWindow(QMainWindow):
         for button in (self.vocal_button, self.rhythm_button, self.play_button, self.stop_button):
             controls.addWidget(button)
         layout.addLayout(controls)
+        self._playing = False
         self.stem_controls = StemControls(
             hint="Choose which separated tracks to hear. Active buttons are highlighted."
         )
@@ -480,6 +484,10 @@ class SongSheetWindow(QMainWindow):
 
     def fit_lyrics(self) -> None:
         self.document.fit_to_view()
+
+    def set_playing(self, playing: bool):
+        self._playing = bool(playing)
+        self.equalizer.set_active(self._playing)
 
     def set_mix_state(self, vocal: bool, rhythm: bool, can_vocal: bool, can_rhythm: bool):
         for button, value, available, label in (
@@ -666,5 +674,6 @@ class SongSheetWindow(QMainWindow):
             )
 
     def closeEvent(self, event):
+        self.equalizer.set_active(False)
         self.closed.emit()
         event.accept()

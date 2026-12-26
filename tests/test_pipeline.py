@@ -88,7 +88,14 @@ def test_worker_protocol_with_cached_stems(song, tmp_path, fake_separator):
     )
     assert process.returncode == 0, process.stderr
     events = [json.loads(line) for line in process.stdout.splitlines()]
-    assert any(event.get("message") == "Reusing cached stems…" for event in events)
+    reuse = next(event for event in events if event.get("message") == "Reusing cached stems…")
+    assert isinstance(reuse["percent"], (int, float))
+    assert 0 <= reuse["percent"] <= 100
+    assert any(
+        event.get("event") == "progress"
+        and isinstance(event.get("percent"), (int, float))
+        for event in events
+    )
     assert events[-1]["event"] == "result"
 
 

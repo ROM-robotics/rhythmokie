@@ -7,6 +7,8 @@ from typing import Callable
 
 import numpy as np
 
+from rhythmokie.engine.progress import progress_update
+
 ROLE_REVISION = "426e5313ae90bec5840bbe9930217dee1235e36b"
 ROLE_SHA256 = "946ffd50d7f2fd87e447d880525283e88bd9061e1b428d4f1d380e764d54d618"
 ROLE_URL = (
@@ -96,15 +98,22 @@ def rhythm_guitar(audio: np.ndarray, device: str, report: Callable[[str], None])
         raise RuntimeError("CUDA is unavailable. Choose CPU or Auto.")
     torch.set_num_threads(min(8, max(1, torch.get_num_threads())))
     waveform = torch.from_numpy(audio.T.copy())
-    report("Extracting guitar parts; the first run downloads a guitar model…")
+    progress_update(
+        report,
+        0,
+        "Extracting guitar parts; the first run downloads a guitar model…",
+    )
     all_guitars = get_model("htdemucs_6s").eval()
+    progress_update(report, 10, "Separating all guitar parts on CPU/GPU…")
     estimates = _apply(torch, all_guitars, waveform, selected)
     guitar = estimates[all_guitars.sources.index("guitar")].clone()
     del estimates, all_guitars
-    report("Separating rhythm guitar from lead guitars…")
+    progress_update(report, 55, "Separating rhythm guitar from lead guitars…")
     role_model = _role_model(torch, Path(torch.hub.get_dir()) / "checkpoints")
+    progress_update(report, 65, "Classifying rhythm and lead guitar tracks…")
     estimates = _apply(torch, role_model, guitar, selected)
     result = estimates[role_model.sources.index("rhythm")].numpy().T.copy()
     if result.shape != audio.shape or not np.isfinite(result).all():
         raise RuntimeError("Rhythm-guitar model returned invalid audio.")
+    progress_update(report, 100, "Rhythm guitar ready.")
     return result

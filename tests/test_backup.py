@@ -120,3 +120,53 @@ def test_restore_rejects_unsafe_backup_paths(tmp_path):
     with pytest.raises(ValueError, match="invalid path|invalid song folder|unsafe"):
         library.restore_backup(archive_path)
     assert not (tmp_path / "escape.txt").exists()
+
+
+def test_restore_defaults_and_forces_models_and_devices(tmp_path):
+    archive_path = tmp_path / "defaults.zip"
+    songs = [
+        {
+            "id": "aaaaaaaaaaa",
+            "url": "https://youtu.be/aaaaaaaaaaa",
+            "title": "Old song",
+            "folder": "songs/Old song",
+            "files": [],
+        },
+        {
+            "id": "bbbbbbbbbbb",
+            "url": "https://youtu.be/bbbbbbbbbbb",
+            "title": "GPU song",
+            "folder": "songs/GPU song",
+            "model": "xlance-msr",
+            "device": "cpu",
+            "files": [],
+        },
+        {
+            "id": "ccccccccccc",
+            "url": "https://youtu.be/ccccccccccc",
+            "title": "Broken song",
+            "folder": "songs/Broken song",
+            "model": "removed-model",
+            "device": "tpu",
+            "files": [],
+        },
+    ]
+    manifest = {
+        "format": "rhythmokie-backup",
+        "version": 1,
+        "songs": songs,
+    }
+    with zipfile.ZipFile(archive_path, "w") as archive:
+        archive.writestr("manifest.json", json.dumps(manifest))
+    library = Library(tmp_path / "library")
+    assert set(library.restore_backup(archive_path)) == {
+        "aaaaaaaaaaa",
+        "bbbbbbbbbbb",
+        "ccccccccccc",
+    }
+    old = library.get("aaaaaaaaaaa")
+    assert old["model"] == "spleeter-2stems" and old["device"] == "cpu"
+    gpu = library.get("bbbbbbbbbbb")
+    assert gpu["model"] == "xlance-msr" and gpu["device"] == "cuda"
+    broken = library.get("ccccccccccc")
+    assert broken["model"] == "spleeter-2stems" and broken["device"] == "cpu"

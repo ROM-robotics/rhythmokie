@@ -25,13 +25,24 @@ from PySide6.QtWidgets import (
 )
 
 from rhythmokie.engine.lyrics import empty_lyrics
-from rhythmokie.engine.model_ids import UVR_MODEL, UVR_VOCALS_MODEL
+from rhythmokie.engine.model_ids import (
+    DEFAULT_DEVICE,
+    SPLEETER_MODEL,
+    UVR_MODEL,
+    UVR_VOCALS_MODEL,
+    force_device,
+    required_device,
+)
 from rhythmokie.engine.sheet_alignment import sheet_timeline
 from rhythmokie.storage import safe_folder_name
+from rhythmokie.stream import build_playback_state
+from rhythmokie.ui.about_tab import AboutTab
+from rhythmokie.ui.equalizer import EqualizerWidget
 from rhythmokie.ui.jobs import JobRunner
 from rhythmokie.ui.library_panel import LibraryPanel
 from rhythmokie.ui.song_sheet import SongSheetWindow
 from rhythmokie.ui.stem_controls import StemControls
+from rhythmokie.ui.stream_tab import StreamTab
 from rhythmokie.ui.theme import ProfileBackground, apply_theme
 
 
@@ -52,6 +63,10 @@ class MainWindow(QMainWindow):
         self._close_pending = False
         self._window_closing = False
         self._queue_busy = False
+        self._busy_active = False
+        self._playing_state = False
+        self._last_percent = 0.0
+        self._status_message = "Ready · Audio stays on this computer."
         self._current_result: dict | None = None
         self._mode_indices: dict[tuple[bool, bool], int] = {}
         self._index_modes: dict[int, tuple[bool, bool]] = {}
@@ -75,6 +90,8 @@ class MainWindow(QMainWindow):
         )
         self.runner = JobRunner(self)
         self.runner.progress.connect(self._status)
+        if hasattr(self.runner, "progress_percent"):
+            self.runner.progress_percent.connect(self._progress_percent)
         self.runner.succeeded.connect(self._completed)
         self.runner.failed.connect(self._failed)
         self.runner.cancelled.connect(self._job_cancelled)
@@ -96,6 +113,7 @@ class MainWindow(QMainWindow):
         self.player.mediaStatusChanged.connect(self._media_status_changed)
         self._build_ui()
         self._set_busy(False)
+        self._update_stream_state()
 
     def _build_ui(self) -> None:
         root = ProfileBackground()
@@ -155,15 +173,18 @@ class MainWindow(QMainWindow):
         settings.addWidget(self.output_path, 0, 1, 1, 3)
         settings.addWidget(self.browse_output, 0, 4)
         self.model = QComboBox()
-        self.model.addItem("Multi-track · XLANCE MSR (8 stems)", UVR_MODEL)
-        self.model.addItem("Vocals only · XLANCE MSR", UVR_VOCALS_MODEL)
+        self.model.addItem("Spleeter 2stems · CPU vocal removal", SPLEETER_MODEL)
+        self.model.addItem("Multi-track · XLANCE MSR (8 stems · NVIDIA GPU)", UVR_MODEL)
+        self.model.addItem("Vocals only · XLANCE MSR (NVIDIA GPU)", UVR_VOCALS_MODEL)
         self.device = QComboBox()
         for text, value in (
-            ("Auto (NVIDIA if available)", "auto"),
-            ("CPU", "cpu"),
-            ("NVIDIA CUDA", "cuda"),
+            ("CPU (Spleeter 2stems)", "cpu"),
+            ("NVIDIA CUDA (XLANCE MSR required)", "cuda"),
         ):
             self.device.addItem(text, value)
+        self.device.setEnabled(False)
+        self.model.currentIndexChanged.connect(self._sync_device)
+        self._sync_device()
         settings.setColumnStretch(1, 1)
         local_layout.addLayout(settings)
 
@@ -185,11 +206,16 @@ class MainWindow(QMainWindow):
         local_layout.addWidget(self.prepare_button)
         self.library_panel = LibraryPanel(
             self._library_root,
-            lambda: (self.model.currentData(), self.device.currentData()),
+            lambda: (
+                self.model.currentData(),
+                force_device(self.model.currentData(), self.device.currentData()),
+            ),
             self,
         )
         self.library_panel.song_selected.connect(self._library_song_selected)
         self.library_panel.progress.connect(self._status)
+        if hasattr(self.library_panel, "progress_percent"):
+            self.library_panel.progress_percent.connect(self._progress_percent)
         self.library_panel.activity_changed.connect(self._queue_activity)
         self.library_panel.selection_updated.connect(self._update_song_controls)
         self.library_panel.task_succeeded.connect(self._task_succeeded)
@@ -245,13 +271,14 @@ class MainWindow(QMainWindow):
         self.progress = QProgressBar()
         self.progress.setRange(0, 100)
         self.progress.setValue(0)
-        self.progress.setTextVisible(False)
+        self.progress.setTextVisible(True)
+        self.progress.setFormat("%p%")
         progress_row.addWidget(self.progress, 1)
         self.cancel_button = QPushButton("Cancel")
         self.cancel_button.clicked.connect(self._cancel_active)
         progress_row.addWidget(self.cancel_button)
         layout.addLayout(progress_row)
-        self.status = QLabel("Ready · Audio stays on this computer.")
+        self.status = QLabel(self._status_message)
         self.status.setWordWrap(True)
         self.status.setTextFormat(Qt.TextFormat.PlainText)
         layout.addWidget(self.status)
@@ -260,6 +287,8 @@ class MainWindow(QMainWindow):
         self.track = QComboBox()
         self.track.currentIndexChanged.connect(self._select_track)
         playback_row.addWidget(self.track, 1)
+        self.equalizer = EqualizerWidget(self)
+        playback_row.addWidget(self.equalizer)
         self.play_button = QPushButton("Play")
         self.play_button.clicked.connect(self._toggle_play)
         playback_row.addWidget(self.play_button)
@@ -294,6 +323,10 @@ class MainWindow(QMainWindow):
         self.stem_panel = self.stem_controls
         self.stem_hint = self.stem_controls.hint
         layout.addWidget(self.stem_panel)
+        self.stream_tab = StreamTab(self)
+        self.source_tabs.addTab(self.stream_tab, "WiFi Stream")
+        self.about_tab = AboutTab(self)
+        self.source_tabs.addTab(self.about_tab, "About")
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
@@ -327,6 +360,7 @@ class MainWindow(QMainWindow):
         self.progress.setValue(0)
         self._status("Ready. Choose an action.")
         self._set_busy(False)
+        self._update_stream_state()
 
     def _open(self) -> None:
         filename, _ = QFileDialog.getOpenFileName(
@@ -343,6 +377,50 @@ class MainWindow(QMainWindow):
         if folder:
             self.output_path.setText(folder)
 
+    def _sync_device(self, *_args) -> None:
+        model = self.model.currentData()
+        wanted = required_device(model) or DEFAULT_DEVICE
+        index = self.device.findData(wanted)
+        if index >= 0:
+            self.device.setCurrentIndex(index)
+        if model == SPLEETER_MODEL:
+            self.device.setToolTip("Spleeter 2stems is locked to CPU for low-spec/mobile use.")
+        else:
+            self.device.setToolTip(
+                "XLANCE MSR models require an NVIDIA CUDA GPU and are locked to CUDA."
+            )
+        self._update_stream_state()
+
+    def _stream_state(
+        self,
+        *,
+        position_ms: int | float | None = None,
+        duration_ms: int | float | None = None,
+        playing: bool | None = None,
+    ) -> dict:
+        result = self._current_result
+        if playing is None:
+            playing = self._playing_state
+        track = self.track.currentText() if hasattr(self, "track") and self.track.count() else ""
+        model = (result or {}).get("separation_mode") or self.model.currentData()
+        device = force_device(model, self.device.currentData())
+        return build_playback_state(
+            result,
+            position_ms=self.player.position() if position_ms is None else position_ms,
+            duration_ms=self.player.duration() if duration_ms is None else duration_ms,
+            playing=playing,
+            vocal_on=self.vocal_button.isChecked(),
+            rhythm_on=self.rhythm_button.isChecked(),
+            track=track,
+            model=model or "",
+            device=device or "",
+        )
+
+    def _update_stream_state(self, **overrides) -> None:
+        tab = getattr(self, "stream_tab", None)
+        if tab is not None:
+            tab.set_playback_state(self._stream_state(**overrides))
+
     def _set_busy(self, busy: bool) -> None:
         self.library_panel.set_external_busy(busy)
         queue_busy = self._queue_busy
@@ -352,16 +430,25 @@ class MainWindow(QMainWindow):
             self.browse_output,
             self.output_path,
             self.model,
-            self.device,
         ):
             widget.setEnabled(not busy)
+        self.device.setEnabled(False)
         for button in self.action_buttons:
             button.setEnabled(not busy and self.source is not None)
         self.cancel_button.setEnabled(busy or queue_busy)
         self.play_button.setEnabled(self.track.count() > 0)
         self.stop_button.setEnabled(self.track.count() > 0)
         self.folder_button.setEnabled(self.last_folder is not None)
-        self.progress.setRange(0, 0 if (busy or queue_busy) else 100)
+        busy_now = busy or queue_busy
+        if busy_now and not self._busy_active:
+            self._last_percent = 0.0
+            self.progress.setValue(0)
+        self._busy_active = busy_now
+        self.progress.setRange(0, 100)
+        if not busy_now:
+            self.status.setText(self._status_message)
+        elif self._last_percent is not None:
+            self.status.setText(f"{self._last_percent:.0f}% · {self._status_message}")
         self._update_song_controls()
 
     def _update_song_controls(self, *args) -> None:
@@ -408,6 +495,7 @@ class MainWindow(QMainWindow):
                     button.setChecked(checked)
                     button.blockSignals(False)
         self._update_song_controls()
+        self._update_stream_state()
 
     def _start(self, action: str) -> None:
         if self.source is None or self.runner.busy:
@@ -416,6 +504,8 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Export folder", "Choose an export folder first.")
             return
         cache = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.CacheLocation)
+        model = self.model.currentData()
+        device = force_device(model, self.device.currentData())
         arguments = [
             "--source",
             str(self.source),
@@ -426,9 +516,9 @@ class MainWindow(QMainWindow):
             "--action",
             action,
             "--model",
-            self.model.currentData(),
+            model,
             "--device",
-            self.device.currentData(),
+            device,
         ]
         if self.library_panel.queue_task(arguments, kind="local", label=self.source.name):
             self._status(f"Queued for processing: {self.source.name}")
@@ -439,7 +529,18 @@ class MainWindow(QMainWindow):
         self.runner.start(arguments)
 
     def _status(self, message: str) -> None:
-        self.status.setText(message)
+        self._status_message = message
+        if self._busy_active:
+            self.status.setText(f"{self._last_percent:.0f}% · {message}")
+        else:
+            self.status.setText(message)
+
+    def _progress_percent(self, percent: float) -> None:
+        value = max(0.0, min(100.0, float(percent)))
+        self._last_percent = value
+        self.progress.setValue(round(value))
+        if self._busy_active:
+            self.status.setText(f"{value:.0f}% · {self._status_message}")
 
     def _completed(self, result: dict) -> None:
         previous = self._current_result
@@ -508,11 +609,13 @@ class MainWindow(QMainWindow):
         self._pending_seek = (position, resume) if preserve else None
         self._select_track(index)
         self._configure_stems(result.get("stems", {}))
+        self._last_percent = 100.0
         self.progress.setValue(100)
         if self.song_window:
             self.song_window.set_song(result)
         self._update_song_controls()
         self._status(f"Done · Exported to {self.last_folder}")
+        self._update_stream_state()
 
     def _failed(self, message: str) -> None:
         self._status("Processing failed. Check the details and try again.")
@@ -694,6 +797,9 @@ class MainWindow(QMainWindow):
         self.song_window.raise_()
         self.song_window.position_changed(self.player.position())
         self.song_window.play_button.setText(self.play_button.text())
+        playing = self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState
+        self.song_window.set_playing(playing)
+        self.equalizer.set_active(playing)
         self._update_song_controls()
 
     def _song_window_closed(self):
@@ -744,6 +850,7 @@ class MainWindow(QMainWindow):
                 if self.song_window:
                     self.song_window.set_song(self._current_result)
                     self.song_window.position_changed(self.player.position())
+            self._update_stream_state()
             return True
         return False
 
@@ -807,6 +914,7 @@ class MainWindow(QMainWindow):
                 button.setChecked(checked)
                 button.blockSignals(False)
             self._update_song_controls()
+        self._update_stream_state()
 
     def _configure_stems(self, stems: dict[str, str]) -> None:
         for player in self._stem_players.values():
@@ -849,6 +957,7 @@ class MainWindow(QMainWindow):
         self.vocal_button.setEnabled(not self._stem_paths)
         self.rhythm_button.setEnabled(not self._stem_paths)
         self._update_song_controls()
+        self._update_stream_state()
 
     def _stem_toggled(self, name: str, enabled: bool) -> None:
         if self._updating_stem_checks:
@@ -864,6 +973,7 @@ class MainWindow(QMainWindow):
             player.pause()
         if self.song_window:
             self.song_window.set_stem_state(name, enabled)
+        self._update_stream_state()
 
     def _song_stem_requested(self, name: str, enabled: bool) -> None:
         button = self._stem_buttons.get(name)
@@ -916,12 +1026,15 @@ class MainWindow(QMainWindow):
         self._playback_changed(QMediaPlayer.PlaybackState.StoppedState)
 
     def _playback_changed(self, state: QMediaPlayer.PlaybackState) -> None:
-        self.play_button.setText(
-            "Pause" if state == QMediaPlayer.PlaybackState.PlayingState else "Play"
-        )
+        playing = state == QMediaPlayer.PlaybackState.PlayingState
+        self._playing_state = playing
+        self.play_button.setText("Pause" if playing else "Play")
+        self.equalizer.set_active(playing)
         self._sync_stem_players(state)
         if self.song_window:
             self.song_window.play_button.setText(self.play_button.text())
+            self.song_window.set_playing(playing)
+        self._update_stream_state(playing=playing)
 
     def _duration_changed(self, milliseconds: int) -> None:
         self.seek.setRange(0, milliseconds)
@@ -937,6 +1050,7 @@ class MainWindow(QMainWindow):
         self.time.setText(
             f"{clock_time(milliseconds / 1000)} / {clock_time(self.player.duration() / 1000)}"
         )
+        self._update_stream_state(position_ms=milliseconds)
     def _playback_error(self, error, message: str) -> None:
         self._status(f"Playback unavailable: {message}")
 
@@ -958,9 +1072,12 @@ class MainWindow(QMainWindow):
             self._close_pending = False
             if controller:
                 controller.close()
+            self.equalizer.set_active(False)
             self.player.stop()
             if self.song_window:
                 self.song_window.close()
             for player in self._stem_players.values():
                 player.stop()
+            if hasattr(self, "stream_tab"):
+                self.stream_tab.shutdown()
             event.accept()

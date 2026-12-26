@@ -15,6 +15,13 @@ def test_uvr_runs_each_bundled_track_model_sequentially(tmp_path, song, monkeypa
     models = tmp_path / "uvr-models"
     models.mkdir()
     calls = []
+    torch = SimpleNamespace(
+        cuda=SimpleNamespace(
+            is_available=lambda: True,
+            get_device_name=lambda index: "Test NVIDIA GPU",
+        )
+    )
+    monkeypatch.setitem(sys.modules, "torch", torch)
 
     def run(arguments):
         calls.append(arguments)
@@ -51,10 +58,11 @@ def test_uvr_runs_each_bundled_track_model_sequentially(tmp_path, song, monkeypa
     }
     assert len(calls) == 8
     assert all(call[call.index("--method") + 1] == "mdx" for call in calls)
-    assert all(call.index("--cpu") > call.index("separate") for call in calls)
+    assert all("--cpu" not in call for call in calls)
     assert all(path.is_file() for path in stems.values())
     assert not list(output.glob(".uvr-*"))
     assert any("8/8" in message for message in messages)
+    assert any("ignoring CPU selection" in message for message in messages)
 
 
 def test_model_override_accepts_immutable_verified_bundle(tmp_path, monkeypatch):
@@ -116,21 +124,41 @@ def test_auto_device_prefers_cuda_when_available(monkeypatch):
     assert messages == ["Using NVIDIA CUDA GPU: Test NVIDIA GPU"]
 
 
-def test_auto_device_falls_back_to_cpu_without_cuda(monkeypatch):
+@pytest.mark.parametrize("device", ["auto", "cpu", "cuda"])
+def test_xlance_requires_available_cuda_for_every_device_choice(monkeypatch, device):
     torch = SimpleNamespace(cuda=SimpleNamespace(is_available=lambda: False))
     monkeypatch.setitem(sys.modules, "torch", torch)
     messages = []
 
-    assert uvr_separation._select_device("auto", messages.append) == "cpu"
-    assert messages == ["No CUDA GPU detected; using CPU."]
-
-
-def test_explicit_cuda_requires_available_gpu(monkeypatch):
-    torch = SimpleNamespace(cuda=SimpleNamespace(is_available=lambda: False))
-    monkeypatch.setitem(sys.modules, "torch", torch)
-
     with pytest.raises(RuntimeError, match="CUDA is unavailable"):
-        uvr_separation._select_device("cuda", lambda _: None)
+        uvr_separation._select_device(device, messages.append)
+    if device == "cpu":
+        assert messages == ["XLANCE MSR requires NVIDIA CUDA GPU; ignoring CPU selection."]
+    else:
+        assert messages == []
+
+
+def test_xlance_without_torch_points_to_cpu_spleeter(monkeypatch):
+    monkeypatch.setitem(sys.modules, "torch", None)
+    with pytest.raises(RuntimeError, match="Use Spleeter 2stems"):
+        uvr_separation._select_device("cpu", lambda _: None)
+
+
+def test_xlance_forces_cpu_request_to_cuda(monkeypatch):
+    torch = SimpleNamespace(
+        cuda=SimpleNamespace(
+            is_available=lambda: True,
+            get_device_name=lambda index: "Test NVIDIA GPU",
+        )
+    )
+    monkeypatch.setitem(sys.modules, "torch", torch)
+    messages = []
+
+    assert uvr_separation._select_device("cpu", messages.append) == "cuda"
+    assert messages == [
+        "XLANCE MSR requires NVIDIA CUDA GPU; ignoring CPU selection.",
+        "Using NVIDIA CUDA GPU: Test NVIDIA GPU",
+    ]
 
 
 def test_uvr_uses_target_stems_and_residual_for_reconstructible_mix(song, tmp_path, monkeypatch):
@@ -171,7 +199,7 @@ def test_uvr_uses_target_stems_and_residual_for_reconstructible_mix(song, tmp_pa
     monkeypatch.setattr(
         uvr_separation,
         "separate_instruments",
-        lambda source, output, report, device="auto", target_stems=None: paths,
+        lambda source, output, report, device="cuda", target_stems=None: paths,
     )
     practice_directory = tmp_path / "practice"
     practice_directory.mkdir()
@@ -207,6 +235,7 @@ def test_vocals_only_mode_runs_one_model_and_saves_instrumental_residual(
 
     def separate(source, output, report, *, device, target_stems):
         assert source == decoded_paths[0]
+        assert device == "cuda"
         selected.append(target_stems)
         return {"vocals": vocals_path}
 
@@ -258,5 +287,5 @@ def test_pipeline_routes_uvr_model_to_uvr_practice_only(song, tmp_path, monkeypa
         device="cpu",
     )
     assert result["practice_ready"] and len(calls) == 1
-    assert calls[0][2] == "cpu"
+    assert calls[0][2] == "cuda"
     assert calls[0][3] == UVR_VOCALS_MODEL

@@ -50,15 +50,34 @@ def test_deduplicate_and_persist_list(tmp_path):
     reopened = Library(tmp_path)
     assert [song["id"] for song in reopened.songs()] == ["aaaaaaaaaaa", "bbbbbbbbbbb"]
     assert all(song["status"] == "queued" for song in reopened.songs())
-    assert all(song["model"] == "xlance-msr" for song in reopened.songs())
+    assert all(song["model"] == "spleeter-2stems" for song in reopened.songs())
+    assert all(song["device"] == "cpu" for song in reopened.songs())
 
 
-def test_vocals_only_model_can_be_queued_and_persisted(tmp_path):
+def test_vocals_only_model_can_be_queued_and_persisted_with_forced_cuda(tmp_path):
     library = Library(tmp_path)
-    assert library.enqueue(URL, model="xlance-msr-vocals") == (1, 0)
+    assert library.enqueue(URL, model="xlance-msr-vocals", device="cpu") == (1, 0)
     assert library.get("aaaaaaaaaaa")["model"] == "xlance-msr-vocals"
-    library.update("aaaaaaaaaaa", model="xlance-msr")
+    assert library.get("aaaaaaaaaaa")["device"] == "cuda"
+    library.update("aaaaaaaaaaa", model="xlance-msr", device="cpu")
     assert library.get("aaaaaaaaaaa")["model"] == "xlance-msr"
+    assert library.get("aaaaaaaaaaa")["device"] == "cuda"
+    library.update("aaaaaaaaaaa", model="spleeter-2stems", device="cuda")
+    assert library.get("aaaaaaaaaaa")["model"] == "spleeter-2stems"
+    assert library.get("aaaaaaaaaaa")["device"] == "cpu"
+
+
+def test_spleeter_forces_cpu_and_library_rejects_unknown_model_or_device(tmp_path):
+    library = Library(tmp_path)
+    assert library.enqueue(URL, model="spleeter-2stems", device="cuda") == (1, 0)
+    song = library.get("aaaaaaaaaaa")
+    assert song["model"] == "spleeter-2stems" and song["device"] == "cpu"
+    with pytest.raises(ValueError, match="Unsupported model or device"):
+        library.enqueue(URL + "x", model="unknown", device="cpu")
+    with pytest.raises(ValueError, match="Unsupported device"):
+        library.update("aaaaaaaaaaa", device="tpu")
+    with pytest.raises(ValueError, match="Unsupported model"):
+        library.update("aaaaaaaaaaa", model="unknown")
 
 
 def test_invalid_list_is_atomic(tmp_path):
@@ -128,3 +147,10 @@ def test_old_demo_is_hidden_and_clearing_sheet_survives_restart(tmp_path, save_r
     assert Library(tmp_path).ready_result("aaaaaaaaaaa")["lyrics"] == linked
     override.write_text(json.dumps(empty_lyrics()))
     assert Library(tmp_path).ready_result("aaaaaaaaaaa")["lyrics"] == empty_lyrics()
+
+
+def test_ready_result_defaults_legacy_practice_separation_mode_to_spleeter(tmp_path, save_ready):
+    library = Library(tmp_path)
+    library.enqueue(URL)
+    result = save_ready(library, "aaaaaaaaaaa")
+    assert result["separation_mode"] == "spleeter-2stems"

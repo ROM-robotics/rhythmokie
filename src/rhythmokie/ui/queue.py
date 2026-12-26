@@ -32,8 +32,10 @@ class QueueController(QObject):
     changed = Signal()
     activity_changed = Signal(bool)
     progress = Signal(str)
+    progress_percent = Signal(float)
     task_started = Signal(str)
     task_progress = Signal(str, str)
+    task_progress_percent = Signal(str, float)
     task_succeeded = Signal(str, dict)
     task_failed = Signal(str, str)
     task_cancelled = Signal(str)
@@ -48,10 +50,13 @@ class QueueController(QObject):
         self.library.recover()
         self.runner = JobRunner(self)
         self.runner.progress.connect(self._progress)
+        if hasattr(self.runner, "progress_percent"):
+            self.runner.progress_percent.connect(self._progress_percent)
         self.runner.succeeded.connect(self._succeeded)
         self.runner.failed.connect(self._failed)
         self.runner.cancelled.connect(self._cancelled)
         self.runner.finished.connect(self._finished)
+        self.active_percent = 0.0
         self.active_id: str | None = None
         self.active_task: QueuedTask | None = None
         self.tasks: list[QueuedTask] = []
@@ -167,7 +172,9 @@ class QueueController(QObject):
         if pending is not None:
             self.active_id = pending["id"]
             self.library.update(self.active_id, status="processing", error="")
+            self.active_percent = 0.0
             self.changed.emit()
+            self.progress_percent.emit(0.0)
             self.activity_changed.emit(True)
             self.runner.start(["--library", str(self.library.root), "--song", self.active_id])
             return
@@ -176,7 +183,9 @@ class QueueController(QObject):
             task.status = "processing"
             task.error = ""
             self.active_task = task
+            self.active_percent = 0.0
             self.changed.emit()
+            self.progress_percent.emit(0.0)
             self.activity_changed.emit(True)
             self.task_started.emit(task.id)
             self.runner.start(list(task.arguments))
@@ -191,6 +200,12 @@ class QueueController(QObject):
             self.task_progress.emit(self.active_task.id, message)
         self.progress.emit(message)
         self.changed.emit()
+
+    def _progress_percent(self, percent: float) -> None:
+        self.active_percent = max(0.0, min(100.0, float(percent)))
+        if self.active_task is not None:
+            self.task_progress_percent.emit(self.active_task.id, self.active_percent)
+        self.progress_percent.emit(self.active_percent)
 
     def _succeeded(self, result: dict) -> None:
         # The worker publishes ready song status and file paths before returning.
@@ -227,6 +242,7 @@ class QueueController(QObject):
     def _finished(self) -> None:
         self.active_id = None
         self.active_task = None
+        self.active_percent = 0.0
         self.changed.emit()
         self.activity_changed.emit(self.busy)
         if self.closing:

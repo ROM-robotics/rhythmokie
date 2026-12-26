@@ -1,4 +1,4 @@
-"""Check runtime modules and the bundled, license-cleared UVR model set."""
+"""Check runtime modules and the bundled, license-cleared Spleeter and UVR model sets."""
 
 import argparse
 import hashlib
@@ -36,12 +36,18 @@ def check(source: Path, models: Path) -> None:
         "onnxruntime",
         "PyInstaller",
         "rhythmokie",
+        "rhythmokie.stream",
+        "rhythmokie.qr",
+        "rhythmokie.ui.stream_tab",
+        "rhythmokie.ui.about_tab",
     ):
         importlib.import_module(name)
     import torch
 
     if not torch.version.cuda:
-        raise RuntimeError("The builder must include CUDA-enabled PyTorch for GPU auto-detection.")
+        raise RuntimeError(
+            "The builder must include CUDA-enabled PyTorch for XLANCE MSR GPU inference."
+        )
     torch.zeros(1).add_(1)
 
     uvr_root = models / "uvr"
@@ -57,6 +63,30 @@ def check(source: Path, models: Path) -> None:
         path = uvr_root / name
         if not path.is_file() or file_digest(path) != catalog[key]:
             raise RuntimeError(f"Missing or damaged model license notice: {name}")
+
+    spleeter_catalog = json.loads(
+        (source / "src/rhythmokie/resources/spleeter_models.json").read_text(encoding="utf-8")
+    )
+    spleeter_root = models / "spleeter"
+    spleeter_cached = json.loads(
+        (spleeter_root / "model-catalog.json").read_text(encoding="utf-8")
+    )
+    if spleeter_cached != spleeter_catalog:
+        raise RuntimeError("Cached Spleeter models do not match the application catalog.")
+    for item in spleeter_catalog["models"]:
+        path = spleeter_root / item["file"]
+        if (
+            not path.is_file()
+            or path.stat().st_size != item["size"]
+            or file_digest(path) != item["sha256"]
+        ):
+            raise RuntimeError(f"Missing or damaged Spleeter model: {item['file']}")
+    license_path = spleeter_root / spleeter_catalog["license_file"]
+    if (
+        not license_path.is_file()
+        or file_digest(license_path) != spleeter_catalog["license_sha256"]
+    ):
+        raise RuntimeError("Missing or damaged Spleeter license notice.")
 
     from uvr6.constants import MDX_ARCH_TYPE
     from uvr6.models.metadata import MetadataTables
@@ -85,7 +115,7 @@ def check(source: Path, models: Path) -> None:
     widget.ensurePolished()
     widget.close()
     app.processEvents()
-    print("Runtime imports, Qt, UVR model files and license notices validated locally.")
+    print("Runtime imports, Qt, Spleeter/UVR model files and license notices validated locally.")
     print(f"torch CUDA runtime={torch.version.cuda}; CUDA available={torch.cuda.is_available()}")
     for name in ("torch", "torchaudio", "uvr6", "onnxruntime", "PySide6"):
         print(f"{name}=={importlib.metadata.version(name)}")

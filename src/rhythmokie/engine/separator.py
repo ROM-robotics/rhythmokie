@@ -5,6 +5,7 @@ import numpy as np
 import soundfile as sf
 
 from rhythmokie.engine.audio import SAMPLE_RATE, read_audio
+from rhythmokie.engine.progress import progress_update
 
 SOURCES = ("drums", "bass", "other", "vocals")
 MODELS = ("htdemucs", "htdemucs_ft")
@@ -34,9 +35,10 @@ def separate(
     if selected == "cuda" and not torch.cuda.is_available():
         raise RuntimeError("CUDA is unavailable. Choose Auto or CPU.")
     torch.set_num_threads(min(8, max(1, torch.get_num_threads())))
-    report("Loading Demucs model; first use downloads model weights…")
+    progress_update(report, 0, "Loading Demucs model; first use downloads model weights…")
     model = get_model(model_name)
     model.eval()
+    progress_update(report, 15, "Model loaded; reading decoded audio…")
     audio, rate = read_audio(decoded)
     if rate != model.samplerate or rate != SAMPLE_RATE or audio.shape[1] != 2:
         raise ValueError("Expected stereo 44.1 kHz audio.")
@@ -46,7 +48,11 @@ def separate(
     if float(std) < 1e-8:
         # Opposite stereo phases can cancel in the mono reference without being silent.
         std = waveform.std()
-    report(f"Separating vocals, drums, bass and other on {selected.upper()}…")
+    progress_update(
+        report,
+        25,
+        f"Separating vocals, drums, bass and other on {selected.upper()}…",
+    )
     if float(std) < 1e-8:
         separated = torch.zeros(len(model.sources), *waveform.shape)
         separated[model.sources.index("other")] = waveform
@@ -64,6 +70,7 @@ def separate(
                 num_workers=0,
             )[0].cpu()
         separated = separated * std + mean
+    progress_update(report, 90, "Writing separated stems…")
     paths = {}
     for name, stem in zip(model.sources, separated):
         target = directory / f"{name}.wav"
@@ -75,4 +82,5 @@ def separate(
         paths[name] = target
     if set(paths) != set(SOURCES):
         raise RuntimeError("The selected model did not produce the required four stems.")
+    progress_update(report, 100, "Demucs separation complete.")
     return paths

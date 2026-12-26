@@ -111,7 +111,7 @@ class StemControls(QWidget):
         names = set(stems)
         self.setVisible(bool(names))
         if "instrumental" in names:
-            self.hint.setText("Vocals-only split · toggle Vocals / Instrumental during playback")
+            self.hint.setText("Vocal / Instrumental split · toggle stems during playback")
         else:
             self.hint.setText("Multi-track · toggle parts; Other / remainder completes the mix")
         for name, button in self.buttons.items():

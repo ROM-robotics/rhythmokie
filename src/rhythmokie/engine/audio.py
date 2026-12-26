@@ -1,19 +1,28 @@
 import shutil
 import subprocess
 from pathlib import Path
+from typing import Callable
 
 import numpy as np
 import soundfile as sf
+
+from rhythmokie.engine.progress import progress_update
 
 SAMPLE_RATE = 44100
 MAX_SECONDS = 30 * 60
 
 
-def decode(source: Path, target: Path) -> None:
+def decode(
+    source: Path,
+    target: Path,
+    report: Callable[[str], None] | None = None,
+) -> None:
     """Decode the first audio stream to stereo float WAV using FFmpeg."""
     executable = shutil.which("ffmpeg")
     if executable is None:
         raise RuntimeError("FFmpeg is missing. On Ubuntu: sudo apt install ffmpeg")
+    if report is not None:
+        progress_update(report, 0, "Decoding audio…")
     result = subprocess.run(
         [
             executable,
@@ -48,6 +57,8 @@ def decode(source: Path, target: Path) -> None:
         raise ValueError("Please use a song shorter than 30 minutes.")
     if info.duration < 0.25:
         raise ValueError("The audio file must contain at least 0.25 seconds of audio.")
+    if report is not None:
+        progress_update(report, 100, "Audio decoded.")
 
 
 def read_audio(path: Path) -> tuple[np.ndarray, int]:

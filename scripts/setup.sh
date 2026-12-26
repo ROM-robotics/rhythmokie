@@ -8,7 +8,7 @@ if ! command -v ffmpeg >/dev/null 2>&1; then
     exit 1
 fi
 if ! command -v curl >/dev/null 2>&1; then
-    echo 'curl is required for verified UVR model downloads. Install it with: sudo apt install curl'
+    echo 'curl is required for verified AI model downloads. Install it with: sudo apt install curl'
     exit 1
 fi
 python_bin="${RHYTHMOKIE_PYTHON:-python3.11}"

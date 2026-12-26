@@ -42,10 +42,12 @@ STATUS_LABELS = {
 class LibraryPanel(QWidget):
     song_selected = Signal(dict)
     progress = Signal(str)
+    progress_percent = Signal(float)
     activity_changed = Signal(bool)
     selection_updated = Signal()
     task_started = Signal(str)
     task_progress = Signal(str, str)
+    task_progress_percent = Signal(str, float)
     task_succeeded = Signal(str, dict)
     task_failed = Signal(str, str)
     task_cancelled = Signal(str)
@@ -57,6 +59,7 @@ class LibraryPanel(QWidget):
         self.rows = []
         self._external_busy = False
         self._available = False
+        self._active_percent: float | None = None
         self._build()
         self.open_library(root)
 
@@ -198,6 +201,10 @@ class LibraryPanel(QWidget):
         replacement.auto_start = True
         replacement.changed.connect(self.refresh)
         replacement.progress.connect(self.progress)
+        if hasattr(replacement, "progress_percent"):
+            replacement.progress_percent.connect(self._progress_percent)
+        if hasattr(replacement, "task_progress_percent"):
+            replacement.task_progress_percent.connect(self.task_progress_percent)
         replacement.activity_changed.connect(self._activity)
         replacement.task_started.connect(self.task_started)
         replacement.task_progress.connect(self.task_progress)
@@ -233,14 +240,17 @@ class LibraryPanel(QWidget):
         self.rows = self.controller.library.songs()
         self.table.blockSignals(True)
         self.table.setRowCount(len(self.rows))
+        active_id = self.controller.active_id
         for row, song in enumerate(self.rows):
-            for column, value in enumerate(
-                (
-                    song["title"],
-                    STATUS_LABELS.get(song["status"], song["status"]),
-                    song["error"],
-                )
+            status = STATUS_LABELS.get(song["status"], song["status"])
+            if (
+                song["id"] == active_id
+                and self._active_percent is not None
+                and song["status"]
+                in ("processing", "downloading", "separating", "analyzing", "transcribing")
             ):
+                status = f"{status} {self._active_percent:.0f}%"
+            for column, value in enumerate((song["title"], status, song["error"])):
                 item = QTableWidgetItem(value)
                 item.setToolTip(song["url"] if column == 0 else value)
                 self.table.setItem(row, column, item)
@@ -342,7 +352,22 @@ class LibraryPanel(QWidget):
             return
         self.song_selected.emit(result)
 
+    def _progress_percent(self, percent: float):
+        self._active_percent = max(0.0, min(100.0, float(percent)))
+        if self.controller and self.controller.active_id:
+            for row, song in enumerate(self.rows):
+                if song["id"] != self.controller.active_id:
+                    continue
+                item = self.table.item(row, 1)
+                if item is not None:
+                    label = STATUS_LABELS.get(song["status"], song["status"])
+                    item.setText(f"{label} {self._active_percent:.0f}%")
+                break
+        self.progress_percent.emit(self._active_percent)
+
     def _activity(self, busy: bool):
+        if not busy:
+            self._active_percent = None
         self.refresh()
         self.activity_changed.emit(busy)
 

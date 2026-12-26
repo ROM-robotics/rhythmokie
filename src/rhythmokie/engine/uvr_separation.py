@@ -9,6 +9,7 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 
 from rhythmokie import __file__ as package_file
+from rhythmokie.engine.progress import progress_update
 
 MODEL_ID = "xlance-msr"
 LICENSE_NAME = "MIT"
@@ -39,23 +40,25 @@ def _user_models_dir() -> Path:
 
 
 def _select_device(device: str, report) -> str:
+    """XLANCE MSR models always require CUDA; CPU is never a fallback."""
     if device not in ("auto", "cpu", "cuda"):
         raise ValueError("Unsupported device.")
     if device == "cpu":
-        report("Using CPU as requested.")
-        return "cpu"
-
-    import torch
-
-    available = torch.cuda.is_available()
-    if device == "cuda" and not available:
-        raise RuntimeError("CUDA is unavailable. Choose Auto or CPU.")
-    selected = "cuda" if available else "cpu"
-    if selected == "cuda":
-        report(f"Using NVIDIA CUDA GPU: {torch.cuda.get_device_name(0)}")
-    else:
-        report("No CUDA GPU detected; using CPU.")
-    return selected
+        report("XLANCE MSR requires NVIDIA CUDA GPU; ignoring CPU selection.")
+    try:
+        import torch
+    except ImportError as error:
+        raise RuntimeError(
+            "XLANCE MSR requires PyTorch with CUDA support. "
+            "Use Spleeter 2stems for CPU-only computers."
+        ) from error
+    if not torch.cuda.is_available():
+        raise RuntimeError(
+            "XLANCE MSR requires an NVIDIA CUDA GPU, but CUDA is unavailable. "
+            "Choose Spleeter 2stems for CPU-only computers."
+        )
+    report(f"Using NVIDIA CUDA GPU: {torch.cuda.get_device_name(0)}")
+    return "cuda"
 
 
 def _is_complete(model_root: Path, catalog: dict) -> bool:
@@ -171,16 +174,17 @@ def separate_instruments(
     output: Path,
     report,
     *,
-    device: str = "auto",
+    device: str = "cuda",
     target_stems: tuple[str, ...] | None = None,
 ) -> dict[str, Path]:
-    """Run selected bundled UVR models, preferring CUDA and falling back to CPU."""
+    """Run selected bundled UVR models on the required NVIDIA CUDA GPU."""
     from uvr6.cli import main as uvr_main
 
     source = Path(source).resolve(strict=True)
     if not source.is_file():
         raise ValueError("Select an audio file.")
-    selected_device = _select_device(device, report)
+    progress_update(report, 0, "Checking XLANCE MSR models on NVIDIA CUDA…")
+    _select_device(device, report)
     root = models_dir()
     data = _catalog()
     models = data["models"]
@@ -192,8 +196,14 @@ def separate_instruments(
     output.mkdir(parents=True, exist_ok=True)
     user_data = output / ".uvr-user-data"
     stems = {}
+    total = len(models)
+    progress_update(report, 10, f"Running {total} XLANCE MSR model(s) on NVIDIA CUDA…")
     for number, item in enumerate(models, 1):
-        report(f"UVR6 · {item['stem'].title()} separation ({number}/{len(models)})…")
+        progress_update(
+            report,
+            10 + 85 * (number - 1) / total,
+            f"UVR6 · {item['stem'].title()} separation ({number}/{total})…",
+        )
         work = output / f".uvr-{item['stem']}"
         work.mkdir(parents=True, exist_ok=True)
         arguments = [
@@ -203,8 +213,6 @@ def separate_instruments(
             str(user_data),
         ]
         arguments.append("separate")
-        if selected_device == "cpu":
-            arguments.append("--cpu")
         arguments.extend(
             [
                 "--method",
@@ -236,5 +244,11 @@ def separate_instruments(
         shutil.copy2(files[0], target)
         stems[item["stem"]] = target
         shutil.rmtree(work)
+        progress_update(
+            report,
+            10 + 85 * number / total,
+            f"UVR6 · {item['stem'].title()} separation complete ({number}/{total}).",
+        )
     shutil.rmtree(user_data, ignore_errors=True)
+    progress_update(report, 100, "UVR6 XLANCE MSR separation finished on NVIDIA CUDA.")
     return stems

@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Callable
 
 from rhythmokie.engine.audio import MAX_SECONDS
+from rhythmokie.engine.progress import clamp_percent, progress_update
 from rhythmokie.library import youtube_url
 
 
@@ -26,10 +27,12 @@ def download_audio(
         now = time.monotonic()
         if event.get("status") == "downloading" and now - last_update >= 0.5:
             total = event.get("total_bytes") or event.get("total_bytes_estimate")
-            if total:
-                report(f"Downloading audio… {event.get('downloaded_bytes', 0) / total:.0%}")
+            downloaded = event.get("downloaded_bytes")
+            if total and downloaded is not None:
+                percent = clamp_percent(float(downloaded) * 100 / float(total))
+                progress_update(report, percent, "Downloading audio…")
             else:
-                report("Downloading audio…")
+                progress_update(report, 0, "Downloading audio…")
             last_update = now
 
     def match(info, *, incomplete=False):
@@ -55,7 +58,7 @@ def download_audio(
         "match_filter": match,
         "max_filesize": 300 * 1024 * 1024,
     }
-    report("Getting YouTube audio…")
+    progress_update(report, 0, "Getting YouTube audio…")
     try:
         with YoutubeDL(options) as downloader:
             info = downloader.extract_info(url, download=True)
@@ -70,6 +73,7 @@ def download_audio(
                 raise ValueError("YouTube audio was not downloaded. Check the link and try again.")
             if path.stat().st_size == 0:
                 raise ValueError("Downloaded audio is empty.")
+            progress_update(report, 100, "Downloaded audio.")
             return path, str(info.get("title") or song_id)
     except DownloadError as error:
         raise RuntimeError(f"YouTube download failed: {error}") from error

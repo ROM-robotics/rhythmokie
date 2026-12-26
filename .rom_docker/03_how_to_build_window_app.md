@@ -24,8 +24,9 @@ cd ~/Desktop/Git/rhythmokie
 .venv\Scripts\python.exe -m pytest -q --ignore=tests/test_build_artifacts.py
 ```
 
-Linux Docker artifact/bash tests ကို Windows မှာ မပြေးပါ။ Auto mode က NVIDIA GPU ရှိရင်သုံးပြီး
-မရှိရင် CPU fallback လုပ်ပါတယ်။ Full-song separation နဲ့ desktop audio playback ကို
+Linux Docker artifact/bash tests ကို Windows မှာ မပြေးပါ။ Default Spleeter 2stems က CPU ပေါ်မှာ
+run ပြီး XLANCE MSR multi-track/vocals-only mode တွေက NVIDIA CUDA GPU ကို မဖြစ်မနေလိုပါတယ်။
+CUDA မရှိရင် CPU fallback မရှိဘဲ error ပြပါမယ်။ Full-song separation နဲ့ desktop audio playback ကို
 Windows စက်ပေါ်မှာ ထပ်စမ်းသင့်ပါတယ်။
 
 Output က `build/Rhythmokie-Windows-x86_64.zip` နဲ့ `.zip.sha256` ပါ။
@@ -36,13 +37,18 @@ Portable folder က `build/windows/Rhythmokie/` ပါ။ Build resources က
 ZIP ကို folder တစ်ခုထဲ အပြည့်ဖြည်ပြီး `Rhythmokie/Rhythmokie.exe` ကို ဖွင့်ပါ။
 `_internal` folder ကို executable ဘေးမှာထားပါ။
 
-ZIP ထဲမှာ FFmpeg/ffprobe 7.1.1၊ Padauk fonts၊ UVR6 XLANCE MSR models (~1.6 GB) နဲ့ licenses ပါပါတယ်။
-Download URL/revision နဲ့ SHA-256 hash တွေကို [build_windows.py](../scripts/build_windows.py) မှာ
-pin ထားပါတယ်။ ပြည့်စုံတဲ့ verified resource files ရှိရင် ပြန် download မလုပ်ပါ။
+ZIP ထဲမှာ FFmpeg/ffprobe 7.1.1၊ Padauk fonts၊ Spleeter 2stems CPU models (~78.6 MB)၊
+UVR6 XLANCE MSR GPU models (~1.64 GB) နဲ့ licenses ပါပါတယ်။ Build script က WiFi Stream/QR
+modules တွေကိုလည်း PyInstaller bundle ထဲ ထည့်ထားပြီး stream က default ON / port 8765 ပါ။
+Download URL/revision နဲ့
+SHA-256 hash တွေကို `prepare_spleeter_assets.py`၊ `prepare_uvr_assets.py`၊ model catalogs နဲ့
+[build_windows.py](../scripts/build_windows.py) မှာ pin ထားပါတယ်။
+ပြည့်စုံတဲ့ verified resource files ရှိရင် ပြန် download မလုပ်ပါ။
 
 Song files၊ lyrics/chords နဲ့ library database ကို ZIP ထဲ မထည့်ပါ။
 Library နဲ့ user-imported lyrics/chords က user ရဲ့ computer ပေါ်မှာပဲ ရှိပါတယ်။ AI weights
 တွေက Windows portable app ထဲ bundled ပါပါတယ်။ Build အချိန်မှာ models ကို
+`.rom_docker/dl/windows/resources/models/spleeter/` နဲ့
 `.rom_docker/dl/windows/resources/models/uvr/` ထဲ verify လုပ်ပြီးမှ package လုပ်ပါတယ်။
 
 GUI executable က console subsystem နဲ့ build ပြီး console ကို အစပိုင်းမှာ hide လုပ်ပါတယ်။

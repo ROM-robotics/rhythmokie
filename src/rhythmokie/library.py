@@ -11,6 +11,15 @@ from urllib.parse import parse_qs, urlsplit
 
 import soundfile as sf
 
+from rhythmokie.engine.model_ids import (
+    DEFAULT_DEVICE,
+    DEFAULT_MODEL,
+    DEVICES,
+    SPLEETER_MODELS,
+    UVR_MODELS,
+    force_device,
+)
+
 ACTIVE_STATUSES = ("processing", "downloading", "separating", "analyzing", "transcribing")
 STATUSES = (*ACTIVE_STATUSES, "queued", "ready", "failed", "cancelled")
 
@@ -90,13 +99,13 @@ class Library:
         return dict(row)
 
     def enqueue(
-        self, text: str, model: str = "xlance-msr", device: str = "auto"
+        self, text: str, model: str = DEFAULT_MODEL, device: str = DEFAULT_DEVICE
     ) -> tuple[int, int]:
-        from rhythmokie.engine.model_ids import UVR_MODELS
         from rhythmokie.engine.separator import MODELS
 
-        if model not in (*MODELS, *UVR_MODELS) or device not in ("auto", "cpu", "cuda"):
+        if model not in (*MODELS, *SPLEETER_MODELS, *UVR_MODELS) or device not in DEVICES:
             raise ValueError("Unsupported model or device.")
+        device = force_device(model, device)
         videos = []
         for number, line in enumerate(text.splitlines(), 1):
             if line.strip():
@@ -134,14 +143,17 @@ class Library:
             raise ValueError("Unsupported library update.")
         if "status" in fields and fields["status"] not in STATUSES:
             raise ValueError("Unknown queue status.")
-        if "model" in fields:
-            from rhythmokie.engine.model_ids import UVR_MODELS
+        if "model" in fields or "device" in fields:
             from rhythmokie.engine.separator import MODELS
 
-            if fields["model"] not in (*MODELS, *UVR_MODELS):
+            current = self.get(song_id)
+            model = fields.get("model", current["model"])
+            device = fields.get("device", current["device"])
+            if model not in (*MODELS, *SPLEETER_MODELS, *UVR_MODELS):
                 raise ValueError("Unsupported model.")
-        if "device" in fields and fields["device"] not in ("auto", "cpu", "cuda"):
-            raise ValueError("Unsupported device.")
+            if device not in DEVICES:
+                raise ValueError("Unsupported device.")
+            fields["device"] = force_device(model, device)
         fields["updated_at"] = datetime.now(timezone.utc).isoformat()
         assignments = ", ".join(f"{name} = ?" for name in fields)
         with self.connect() as db:
@@ -351,7 +363,7 @@ class Library:
                     action="practice",
                     tracks=tracks,
                     stems=stems,
-                    separation_mode=practice.get("separation_mode", "xlance-msr"),
+                    separation_mode=practice.get("separation_mode", DEFAULT_MODEL),
                     lyrics=lyrics
                     if lyrics.get("status") in ("linked", "imported")
                     else empty_lyrics(),

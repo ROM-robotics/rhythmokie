@@ -1,4 +1,4 @@
-"""Real Demucs smoke test with a synthetic stereo input; downloads weights if needed."""
+"""Real smoke test with synthetic stereo input; downloads needed model weights first."""
 
 import os
 import tempfile
@@ -11,8 +11,12 @@ from rhythmokie.engine.pipeline import run
 
 with tempfile.TemporaryDirectory(prefix="rhythmokie-smoke-") as temporary:
     root = Path(temporary)
-    # Keep downloaded weights in the regular PyTorch cache unless explicitly overridden.
-    print("Model cache:", os.environ.get("TORCH_HOME", "default PyTorch cache"))
+    # Spleeter weights use the app model cache; legacy actions use the PyTorch cache.
+    print(
+        "Model caches:",
+        os.environ.get("RHYTHMOKIE_SPLEETER_MODELS", "default Spleeter cache"),
+        os.environ.get("TORCH_HOME", "default PyTorch cache"),
+    )
     sr = 44100
     time = np.arange(sr * 2) / sr
     audio = 0.1 * np.sin(2 * np.pi * 220 * time) + 0.05 * np.sin(2 * np.pi * 330 * time)

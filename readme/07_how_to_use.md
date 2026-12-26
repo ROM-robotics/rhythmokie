@@ -27,15 +27,41 @@ Windows မှာ ZIP ကို folder တစ်ခုထဲ အပြည့် 
 4. Local audio သုံးချင်ရင် Local audio tools → Open song → Prepare song လုပ်ပါ။ Local job
    တွေလည်း queue တစ်ခုတည်းထဲ ဝင်ပြီး download/separation တွေနဲ့ တစ်ပုဒ်ချင်း ဆက်တိုက် run ပါတယ်။
 
-UVR6 ပြင်ဆင်ပြီးသော သီချင်းမှာ **UVR6 tracks** panel ထဲက Vocal, Guitar, Keys/Piano,
-Synth, Bass, Drums, Percussion, Orchestra နဲ့ Other/Remainder ကို playback လုပ်နေစဉ်
-တစ်ခုချင်း on/off လုပ်နိုင်ပါတယ်။ Default က karaoke အတွက် vocals ပိတ်ပြီး အခြား tracks ဖွင့်ထားခြင်းပါ။
-Other/Remainder က ခန့်မှန်းခွဲထားတဲ့ stem အားလုံးကို original audio ထဲက နုတ်ထားတဲ့ ကျန်အသံဖြစ်ပါတယ်။
-AI ခန့်မှန်းချက်ဖြစ်လို့ track အချင်းချင်း အသံထပ်ပါနိုင်ပါတယ်။
+**Spleeter 2stems (default)** ပြင်ဆင်ပြီးသော သီချင်းမှာ **Vocals** နဲ့ **Instrumental** ကို
+playback လုပ်နေစဉ် on/off လုပ်နိုင်ပါတယ်။ Default က karaoke အတွက် vocals ပိတ်ပြီး
+instrumental ဖွင့်ထားခြင်းပါ။ Instrumental က original audio ထဲက vocal ကို နုတ်ထားတဲ့
+ကျန်အသံဖြစ်ပါတယ်။ **XLANCE MSR (NVIDIA GPU)** ရွေးထားရင်တော့ Vocal, Guitar, Keys/Piano,
+Synth, Bass, Drums, Percussion, Orchestra နဲ့ Other/Remainder ကို တစ်ခုချင်း on/off
+လုပ်နိုင်ပါတယ်။ AI ခန့်မှန်းချက်ဖြစ်လို့ track အချင်းချင်း အသံထပ်ပါနိုင်ပါတယ်။
 
 **Play/Pause** နဲ့ ခဏရပ်/ဆက်ဖွင့်နိုင်ပြီး **Stop** က သီချင်းကိုရပ်ကာ အစအချိန် ပြန်ထားပါတယ်။
 Main window နဲ့ chord/lyrics window နှစ်ခုစလုံးမှာ Stop ပါပါတယ်။ Stop နှိပ်ခြင်းက queue processing
 ကို မရပ်ပါ။ Queue အတွက် Cancel current / Pause after current controls ကို သုံးပါ။
+Download၊ vocal separation၊ mode render နဲ့ chord analysis တစ်ခုချင်းစီရဲ့ လက်ရှိ
+**processing percentage** ကို progress bar နဲ့ status မှာ ဂဏန်းအတိအကျပြပါတယ်။ သီချင်းဖွင့်/play
+လုပ်ချိန်မှာ သေးငယ်တဲ့ **equalizer visualizer** ကို main window နဲ့ chord/lyrics window နှစ်ခုစလုံးမှာ
+မြင်ရပြီး playback ရပ်ထားချိန်မှာ ငြိမ်နေပါတယ်။
+
+## WiFi Stream နဲ့ Android client
+
+1. Main window ရဲ့ **WiFi Stream** tab ကို ဖွင့်ပါ။ App စဖွင့်ကတည်းက stream က **default ON**
+   ဖြစ်နေပြီး tab ထဲက checkbox နဲ့ OFF/ON လုပ်နိုင်ပါတယ်။
+2. Tab မှာ တွေ့ရမယ့် **IP address, port, protocol (HTTP + SSE (JSON))** နဲ့
+   QR ကို future Rhythmokie Android client က scan ဖတ်ပြီး အလိုအလျောက် ချိတ်ဆက်နိုင်ပါတယ်။
+   QR က `http://<ip>:<port>/connect?protocol=http-sse` ဖြစ်ပြီး default port က `8765` ပါ။
+   လိုအပ်ရင် port ကို ပြောင်းနိုင်ပါတယ်။
+3. Android client က `/events` (Server-Sent Events, `event: state`, JSON) ကို subscribe လုပ်ပြီး
+   သို့မဟုတ် `/state` ကို poll လုပ်ပြီး song title၊ playing/time၊ လက်ရှိ lyric line နဲ့ chord၊
+   AI chord timeline၊ sheet chord/lyric events နဲ့ Vocal/Rhythm mix state တွေကို ရယူနိုင်ပါတယ်။
+   `/connect` က endpoint/protocol manifest ကို ပြန်ပေးပါတယ်။
+4. Computer နဲ့ Android ဖုန်းက တူညီတဲ့ WiFi/LAN ပေါ်မှာ ရှိရပါမယ်။ Firewall ရှိရင် TCP port
+   `8765` (သို့မဟုတ် ပြောင်းထားတဲ့ port) ကို local network အတွက် ဖွင့်ပါ။ Stream က
+   lyrics/chords/playback state ကိုသာ ပို့ပြီး audio ကို မပို့ပါ။ Off လုပ်ထားရင် server ကို
+   ချက်ချင်းရပ်ပါတယ်။
+
+**About** tab မှာ `R O M  D Y N A M I C S  Co.,Ltd` မှ ဖန်တီးထားကြောင်း၊ CPU default
+Spleeter 2stems model၊ optional NVIDIA CUDA XLANCE MSR GPU models နဲ့ WiFi stream
+အသုံးပြုနည်းတွေကို အတိုချုပ် ဖတ်နိုင်ပါတယ်။
 
 ## Lyrics နဲ့ မူရင်း chords link ထည့်ခြင်း
 
@@ -90,7 +116,7 @@ library/
   songs/<သီချင်းအမည်>/
     source.<audio-format>  Original downloaded audio
     vocal_*_rhythm_*.wav   AI output playback tracks
-    stem_*.wav             UVR6-separated vocal/instrument tracks
+    stem_*.wav             Spleeter/XLANCE separated vocal/instrument tracks
     chords.json            AI-generated chords/key/BPM notes
     lyrics.json            Empty lyrics metadata when no link was supplied
     practice.json
@@ -117,23 +143,38 @@ WAV output၊ `chords.json`၊ `lyrics.json`၊ `practice.json` နဲ့ `user_
 - Backup/Restore မလုပ်ခင် queue processing ပြီးဆုံးအောင် (သို့မဟုတ် pause/cancel လုပ်ပြီး)
   စောင့်ပါ။ Backup `.zip` ကို တခြားစက် သို့မဟုတ် USB drive သို့ ကူးယူသိမ်းထားနိုင်ပါတယ်။
 
-## UVR6 AI models နဲ့ build
+## AI models နဲ့ build
 
+- Default **Spleeter 2stems** က ONNX Runtime CPU နဲ့ vocal ကိုဖယ်ပြီး vocals + instrumental
+  ထုတ်ပါတယ်။ Model catalog က `src/rhythmokie/resources/spleeter_models.json` ဖြစ်ပြီး
+  SHA-256 စစ်ထားတဲ့ weights ~78.6 MB ဖြစ်ပါတယ်။ TensorFlow/Spleeter package ထပ်မလိုပါ။
 - Official [Ultimate Vocal Remover GUI source](https://github.com/Anjok07/ultimatevocalremovergui)
-  ရဲ့ headless inference ကို app ထဲ ပေါင်းစပ်ထားပါတယ် (UVR6 code, MIT license)။
+  ရဲ့ headless inference ကို XLANCE MSR modes အတွက် app ထဲ ပေါင်းစပ်ထားပါတယ် (UVR6 code, MIT license)။
 - Bundled XLANCE MSR weights က UVR catalog မှာ MIT license ထုတ်ဖော်ထားတဲ့ 8 models ဖြစ်ပါတယ်။
   အမည်နဲ့ license detail ကို `readme/05_ai_models.md` မှာ ကြည့်ပါ။
-- Studio ရဲ့ **Model** selector မှာ 8-stem Multi-track နဲ့ Vocals-only ကိုရွေးနိုင်ပါတယ်။
-  Vocals-only က Vocal model တစ်ခုတည်း run ပြီး ကျန်အသံကို `Instrumental` အဖြစ်တွက်ပေးပါတယ်။
-- AppImage/Windows portable မှာ အဲဒီ weights ပါဝင်တာကြောင့် offline separation ရနိုင်ပြီး
-  model ထပ်ဒေါင်းလုဒ်လုပ်စရာမလိုပါ။ Linux AppImage မှာ CUDA runtime ပါလို့ download အရွယ် ~5 GB
-  ဖြစ်ပါတယ်။ Source setup မှာ ပထမခွဲချိန် model cache ကို download လုပ်ပါတယ်။
+- Studio ရဲ့ **Model** selector မှာ Spleeter 2stems (CPU default), 8-stem Multi-track (NVIDIA GPU)
+  နဲ့ Vocals-only (NVIDIA GPU) ကို ရွေးနိုင်ပါတယ်။ XLANCE MSR mode နှစ်ခုလုံးက NVIDIA CUDA
+  GPU ကို မဖြစ်မနေလိုပြီး CPU fallback မရှိပါ။ Vocals-only က Vocal model တစ်ခုတည်း run
+  ပြီး ကျန်အသံကို `Instrumental` အဖြစ်တွက်ပေးပါတယ်။
+- AppImage/Windows portable မှာ Spleeter CPU weights (~78.6 MB) နဲ့ XLANCE MSR GPU weights
+  (~1.64 GB) နှစ်မျိုးလုံးပါဝင်တာကြောင့် offline separation ရနိုင်ပြီး model ထပ်ဒေါင်းလုဒ်
+  လုပ်စရာမလိုပါ။ Linux AppImage မှာ CUDA runtime ပါလို့ download အရွယ် ~5 GB ဖြစ်ပါတယ်။
+  Source setup မှာ ပထမခွဲချိန် လိုအပ်တဲ့ model cache ကိုသာ download လုပ်ပါတယ်။
 - Builder ကို ပြန်တည်ဆောက်ရန် repository root မှာ—
 
   ```bash
+  # Ubuntu 22.04 builder
   docker build --network host --file .rom_docker/Dockerfile \
     --tag romrobotics/rhythmokie_builder:22.04 .
+
+  # Ubuntu 26.04 builder
+  docker build --network host --file .rom_docker/Dockerfile.ubuntu26 \
+    --tag romrobotics/rhythmokie_builder:26.04 .
   ```
+
+  AppImage ထုတ်ရန် `docker run` command မှာ tag ကို `22.04` သို့မဟုတ် `26.04` ရွေးသုံးနိုင်ပါတယ်။
+  အသေးစိတ်ကို [01_how_to_build_docker_image.md](01_how_to_build_docker_image.md) နဲ့
+  [02_how_to_build_appimage.md](02_how_to_build_appimage.md) မှာ ကြည့်ပါ။
 
 Lyrics၊ original chords၊ AI chord data၊ sync points နဲ့ song library တွေကို user computer မှာပဲ
 သိမ်းပါတယ်။ Container image၊ Windows ZIP နဲ့ repository ထဲ ထည့်သွင်းဖြန့်ဝေခြင်း မလုပ်ပါ။

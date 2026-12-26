@@ -1,8 +1,14 @@
 # Rhythmokie
 
 သီချင်းထဲက vocal နဲ့ instrument tracks ခွဲခြင်း၊ ဖွင့်/ပိတ် mix လုပ်ခြင်း၊ chord + lyrics
-ကြည့်ဆိုခြင်းအတွက် Python / PySide6 desktop app ဖြစ်ပါတယ်။ UVR6 inference ကို local မှာ run ပါတယ်။
-Model အသစ် train လုပ်ဖို့ မလိုပါ။ Audio ကို server ပေါ် upload မလုပ်ပါ။
+ကြည့်ဆိုခြင်းအတွက် Python / PySide6 desktop app ဖြစ်ပါတယ်။ Default vocal removal က
+**Spleeter 2stems** ကို CPU ပေါ်မှာ ONNX Runtime နဲ့ local run ပြီး vocal နဲ့ instrumental
+နှစ်ခုကိုသာ ခွဲပေးပါတယ်။ NVIDIA GPU ရှိရင် **XLANCE MSR** multi-track (8 stems) သို့မဟုတ်
+vocals-only mode ကို ရွေးနိုင်ပါတယ်။ Model အသစ် train လုပ်ဖို့ မလိုပါ။ Audio ကို
+server ပေါ် upload မလုပ်ပါ။ Lyrics/chords နဲ့ playback state ကို တူညီတဲ့ WiFi ပေါ်က
+Android client တွေဆီ stream ပို့တဲ့ **WiFi Stream** tab ပါပြီး default ON ဖြစ်ကာ
+မပို့ချင်ရင် off လုပ်နိုင်ပါတယ်။ **About** tab မှာ creator နဲ့ CPU/GPU models၊
+streaming အသုံးပြုနည်း အတိုချုပ် ပါပါတယ်။
 
 Container image ကို [`docker build` guide](readme/01_how_to_build_docker_image.md) အတိုင်း
 တည်ဆောက်ပါ။ Python modules၊ build tools နဲ့ AI model weights တွေကို image ထဲမှာ ကြိုထည့်ပါတယ်။
@@ -25,10 +31,15 @@ rhythmokie
 ```
 
 `setup.sh` က project ရဲ့ `.venv` ထဲမှာ CUDA 12.8 အထောက်အပံ့ပါတဲ့ PyTorch နဲ့ dependencies တွေ install လုပ်ပါတယ်။
-UVR6 inference အတွက် Python 3.11+ နဲ့ PyTorch / Torchaudio 2.9.1 လိုပါတယ်။
-Source setup မှာ ပထမ separation လုပ်ချိန် UVR model weights ~1.6 GB ကို download လုပ်ပါတယ်။
-AppImage/Windows portable build ထဲမှာတော့ model weights ကြိုတင်ပါဝင်ပါတယ်။
-NVIDIA GPU နဲ့ CUDA driver ရှိရင် Auto mode က GPU ကိုသုံးပြီး၊ မရှိရင် CPU ကို အလိုအလျောက်သုံးပါတယ်။
+UVR6 inference အတွက် Python 3.11+ နဲ့ PyTorch / Torchaudio 2.9.1 လိုပါတယ်။ Default
+Spleeter 2stems က CPU ပေါ်မှာ ONNX Runtime နဲ့သာ run ပြီး TensorFlow/Spleeter package
+ထပ်မလိုပါ။ Source setup မှာ ပထမ separation လုပ်ချိန် Spleeter model weights ~78.6 MB ကို
+download လုပ်ပါတယ်။ XLANCE MSR mode ရွေးမှ UVR weights ~1.64 GB ကို download လုပ်ပါတယ်။
+AppImage/Windows portable build ထဲမှာတော့ Spleeter နဲ့ XLANCE MSR weights နှစ်မျိုးလုံး
+ကြိုတင်ပါဝင်ပါတယ်။
+NVIDIA GPU နဲ့ CUDA driver ရှိရင် XLANCE MSR mode တွေကို သုံးနိုင်ပါတယ်။ XLANCE MSR က
+CUDA ကို မဖြစ်မနေလိုပြီး CPU fallback မရှိပါ။ GPU မရှိရင် default Spleeter 2stems (CPU)
+ကို ဆက်သုံးပါ။
 
 Manual setup:
 
@@ -41,16 +52,19 @@ python -m pip install -e '.[separation,dev]'
 python -m rhythmokie
 ```
 
-CUDA wheel က CPU ပေါ်မှာလည်း အလုပ်လုပ်ပါတယ်။ GPU မတွေ့ရင် Auto က CPU ကိုသုံးပေးပါတယ်။
-GPU ကို အတင်းသုံးရန် `NVIDIA CUDA` ကိုရွေးနိုင်ပြီး NVIDIA driver လိုအပ်ပါတယ်။
+CUDA wheel က CPU ပေါ်မှာလည်း install/load လုပ်နိုင်ပါတယ်။ Default Spleeter 2stems က
+CPU ပေါ်မှာသာ run ပါတယ်။ XLANCE MSR models ကို ရွေးရင် CUDA ရှိမှသာ run ပြီး CUDA မရှိရင်
+`XLANCE MSR requires an NVIDIA CUDA GPU` error နဲ့ ရပ်ပါတယ်။ CPU fallback မရှိပါ။
 
 ## YouTube queue နဲ့ သိမ်းထားတဲ့ သီချင်းများ
 
 1. App ဖွင့်ပြီး **YouTube queue & library** tab မှာ YouTube video link တွေကို
    **တစ်ကြောင်းတစ်ခု** paste လုပ်ပါ။ **Add to queue** ကိုနှိပ်ပါ။ Queue မရှိသေးရင်
    အလိုလျောက် စတင်ပြီး **Start / Resume** က pause ထားတာကို ပြန်ဆက်ဖို့ သုံးပါတယ်။
-2. သီချင်းတွေကို တစ်ပုဒ်ချင်း audio download → UVR6 vocals/guitar/keys/synth/bass/drums/
-   percussion/orchestra ခွဲ → chord/key/BPM ခန့်မှန်း → **Ready** အဖြစ် ဆက်တိုက် သိမ်းပါတယ်။
+2. သီချင်းတွေကို တစ်ပုဒ်ချင်း audio download → AI vocal removal → chord/key/BPM ခန့်မှန်း →
+   **Ready** အဖြစ် ဆက်တိုက် သိမ်းပါတယ်။ Default **Spleeter 2stems (CPU)** က vocal ကို
+   ဖယ်ပြီး vocals + instrumental နှစ်ခုထုတ်ပါတယ်။ **XLANCE MSR** multi-track ကို ရွေးရင်
+   vocals/guitar/keys/synth/bass/drums/percussion/orchestra stems တွေထုတ်ပါတယ်။
    Video ကို download/display မလုပ်ပါ။
 3. Ready ဖြစ်တဲ့ သီချင်းကို ရွေးပြီး **ရွေးဆိုမယ် / Sing selected** နှိပ်ပါ
    (သို့မဟုတ် row ကို double-click လုပ်ပါ)။ သီချင်းတစ်ပုဒ်လုံးရဲ့ **chord + lyrics** ကို
@@ -85,16 +99,42 @@ YouTube download/vocal separation တွေကို queue တစ်ခုတည
 လုပ်ပါတယ်။ Running ဖြစ်နေစဉ် local song အသစ်ထပ်ထည့်လျှင်လည်း queue ထဲ ဆက်တန်းစီပြီး
 သီချင်းဆိုနေစဉ်မှာလည်း နောက်ခံ processing ဆက်လုပ်ပါတယ်။
 
+## WiFi Stream နဲ့ About tab
+
+- **WiFi Stream** tab က သီချင်း title၊ playing/paused၊ position/time၊ လက်ရှိ lyric line
+  နဲ့ chord၊ AI chord timeline၊ sheet chord/lyric events နဲ့ mix state (Vocal/Rhythm/model/device)
+  တွေကို local WiFi ပေါ်က Android client တွေဆီ stream ပို့ပါတယ်။ Audio ကို မပို့ပါ။
+- Stream က **default ON** ဖြစ်ပြီး tab ထဲက checkbox နဲ့ off/on လုပ်နိုင်ပါတယ်။ Setting ကို
+  မှတ်ထားလို့ နောက်ဖွင့်ချိန်မှာ ရွေးထားတာကို ပြန်သုံးပါတယ်။
+- Tab မှာ **IP address, port, protocol** နဲ့ QR ကို ပြထားပါတယ်။ Default port က **8765**
+  ဖြစ်ပြီး port ကို ပြောင်းနိုင်ပါတယ်။ QR payload က
+  `http://<ip>:<port>/connect?protocol=http-sse` ဖြစ်ပြီး future Android client က scan ဖတ်ကာ
+  automatically connect လုပ်နိုင်ပါတယ်။
+- Protocol က **HTTP + SSE (JSON)** ပါ။ Endpoints တွေက `/connect` (manifest)၊ `/state`
+  (လက်ရှိ JSON snapshot) နဲ့ `/events` (Server-Sent Events; event အမည် `state`) ဖြစ်ပါတယ်။
+  Android client က `/events` ကို subscribe လုပ်ရင် lyric line/chord/time အပြောင်းအလဲကို
+  realtime ရပြီး `/state` ကို poll လုပ်လည်း ရပါတယ်။
+- Computer နဲ့ Android ဖုန်းက တူညီတဲ့ WiFi/LAN ပေါ်မှာ ရှိရပါမယ်။ Firewall ရှိရင် default
+  port **8765 TCP** (သို့မဟုတ် ပြောင်းထားတဲ့ port) ကို local network အတွက် ဖွင့်ပေးပါ။
+- **About** tab မှာ `R O M  D Y N A M I C S  Co.,Ltd` မှ ဖန်တီးထားကြောင်း၊ default Spleeter
+  2stems CPU model၊ optional XLANCE MSR CUDA GPU models နဲ့ WiFi stream အသုံးပြုနည်းကို
+  အတိုချုပ် ရှင်းပြထားပါတယ်။
+
 ## Track controls နဲ့ playback
 
-- **UVR6 tracks** panel မှာ Vocal, Guitar, Keys/Piano, Synth, Bass, Drums, Percussion,
-  Orchestra နဲ့ Other/Remainder တို့ကို playback လုပ်နေစဉ် တစ်ခုချင်း on/off လုပ်နိုင်ပါတယ်။
-  အစမှာ Vocal ပိတ်ပြီး အခြား stem တွေဖွင့်ထားတဲ့ karaoke mix အဖြစ်စတင်ပါတယ်။
-- **Model** မှာ Multi-track (UVR model 8 ခုလုံး) သို့မဟုတ် Vocals only (Vocal model တစ်ခုတည်း)
-  ရွေးနိုင်ပါတယ်။ Vocals-only mode မှာ Instrumental stem ကို original အသံထဲက Vocal stem ကိုနုတ်ပြီး
-  တွက်ပေးပါတယ်။ YouTube queue အတွက်လည်း ရွေးထားတဲ့ mode ကိုသုံးပါတယ်။
+- Default **Spleeter 2stems** သီချင်းမှာ **Vocals** နဲ့ **Instrumental** stem နှစ်ခုကို
+  playback လုပ်နေစဉ် on/off လုပ်နိုင်ပါတယ်။ အစမှာ Vocals ပိတ်ပြီး Instrumental
+  ဖွင့်ထားတဲ့ karaoke mix အဖြစ်စတင်ပါတယ်။
+- **XLANCE MSR Multi-track** သီချင်းမှာ **Vocals**, **Guitar**, **Keys/Piano**, **Synth**,
+  **Bass**, **Drums**, **Percussion**, **Orchestra** နဲ့ **Other/Remainder** တို့ကို
+  တစ်ခုချင်း on/off လုပ်နိုင်ပါတယ်။
+- **Model** မှာ Spleeter 2stems (CPU default), XLANCE MSR Multi-track (NVIDIA GPU) သို့မဟုတ်
+  XLANCE MSR Vocals only (NVIDIA GPU) ကို ရွေးနိုင်ပါတယ်။ Device selector က model အလိုက်
+  lock ဖြစ်ပြီး Spleeter က CPU၊ XLANCE MSR က CUDA သာ သုံးပါတယ်။ Vocals-only mode မှာ
+  Instrumental stem ကို original အသံထဲက Vocal stem ကိုနုတ်ပြီး တွက်ပေးပါတယ်။
+  YouTube queue နှင့် local audio job တွေအတွက်လည်း ရွေးထားတဲ့ mode ကိုသုံးပါတယ်။
 - **Vocal: On / Off** နဲ့ **Rhythm: On / Off** က older two-role practice mode တွေကို
-  ထိန်းချုပ်ပါတယ်။ UVR6 multi-track သီချင်းအတွက် stem checkbox တွေကို သုံးပါ။
+  ထိန်းချုပ်ပါတယ်။ AI stem split သီချင်းအတွက် stem ခလုတ်တွေကို သုံးပါ။
 - **Sing selected** — သီချင်းတစ်ပုဒ်လုံးရဲ့ chord နဲ့ lyrics ကို window အသစ်မှာ ကြည့်ဆိုပါ။
 
 Toggle ပြောင်းချိန် သီချင်းကို အစက ပြန်မဖွင့်ဘဲ လက်ရှိအချိန်ကနေ ဆက်ပါတယ်။
@@ -102,10 +142,12 @@ Window အသစ်ထဲမှာလည်း Vocal/Rhythm controls နဲ့ P
 playback ကိုရပ်ပြီး အချိန်ကို အစပြန်ထားပါတယ်။ Space နဲ့ Play/Pause
 လုပ်နိုင်ပြီး အချိန်ကိုနှိပ်ကာ seek လုပ်နိုင်ပါတယ်။
 
-UVR6 က XLANCE MSR model တစ်ခုချင်းစီနဲ့ track ကို ခွဲထုတ်ပါတယ်။ `Other / Remainder` က
-ခန့်မှန်းထားတဲ့ stems များကို original ထဲက နုတ်ထားတဲ့ ကျန်အသံဖြစ်ပြီး track အားလုံးဖွင့်ရင်
-mix ကိုပြန်တည်ဆောက်နိုင်ပါတယ်။ AI separation က ခန့်မှန်းချက်ဖြစ်လို့ track အချင်းချင်း
-တချို့အသံထပ်ပါနိုင်ပါတယ်။ Model/UVR code licenses နဲ့ attributions က output app ထဲမှာ ပါပါတယ်။
+Spleeter 2stems က instrumental ကို original mix ထဲက vocal ကိုနုတ်တာကြောင့် vocal +
+instrumental ပြန်ပေါင်းရင် original mix ကို ပြန်ရပါတယ်။ XLANCE MSR က model တစ်ခုချင်းစီနဲ့
+track ကို ခွဲထုတ်ပြီး `Other / Remainder` ကို ခန့်မှန်းထားတဲ့ stems များကို original ထဲက
+နုတ်ထားတဲ့ ကျန်အသံအဖြစ်တွက်ပါတယ်။ AI separation က ခန့်မှန်းချက်ဖြစ်လို့ track
+အချင်းချင်း တချို့အသံထပ်ပါနိုင်ပါတယ်။ Model/model code licenses နဲ့ attributions က output app
+ထဲမှာ ပါပါတယ်။
 
 Main window ရဲ့ **မြန်မာ သီချင်း စာသား/chord ရှာရန်** က [StudioMaj7](https://studiomaj7.com)
 ကိုလည်းကောင်း၊ **English သီချင်း စာသား/chord ရှာရန်** က [Chordie](https://www.chordie.com)
@@ -145,11 +187,18 @@ Lyrics စာမျက်နှာကို **fit size** နဲ့ အငြိ�
   window ပိတ်ရင် လက်ရှိ job ကို ရပ်ပါတယ်။ Linux/Windows မှာ FFmpeg child process ကိုပါ ရပ်ပါတယ်။
 - Song content + model အလိုက် float WAV stems ကို Qt ရဲ့ application cache folder ထဲ သိမ်းပါတယ်။
   တူညီတဲ့ သီချင်းနဲ့ model အတွက် stem ပြန်ခွဲစရာ မလိုပါ။ Standard နဲ့ Fine-tuned model cache မတူပါ။
-- Multi-track mode က UVR6 XLANCE MSR model 8 ခုကို တစ်ပုဒ်အတွက် အစဉ်လိုက် run ပါတယ်။
-  Vocals-only mode က Vocal model တစ်ခုတည်းကို run ပါတယ်။ Model တစ်ခုချင်း ~204 MB ဖြစ်ပြီး
-  AppImage မှာ CUDA runtime ပါဝင်တာကြောင့် download အရွယ် ~5 GB ဖြစ်ပါတယ်။
+- Default Spleeter 2stems mode က ONNX Runtime CPU နဲ့ vocal ကိုဖယ်ပြီး vocals +
+  instrumental ကို ထုတ်ပါတယ်။ Model weights နှစ်ခုစုစုပေါင်း ~78.6 MB ဖြစ်ပါတယ်။
+- XLANCE MSR Multi-track mode က model 8 ခုကို တစ်ပုဒ်အတွက် အစဉ်လိုက် run ပါတယ်။
+  Vocals-only mode က Vocal model တစ်ခုတည်းကို run ပါတယ်။ XLANCE MSR mode နှစ်ခုလုံးက
+  NVIDIA CUDA GPU ကို မဖြစ်မနေလိုပြီး CPU fallback မရှိပါ။ Model တစ်ခုချင်း ~204 MB၊
+  စုစုပေါင်း ~1.64 GB ဖြစ်ပါတယ်။ AppImage မှာ Spleeter/UVR weights နှစ်မျိုးလုံးနဲ့ CUDA
+  runtime ပါဝင်တာကြောင့် download အရွယ် ~5 GB ဖြစ်ပါတယ်။
 - Official upstream code: [Ultimate Vocal Remover GUI](https://github.com/Anjok07/ultimatevocalremovergui)
-  (MIT). Bundled XLANCE MSR weights ကို MIT license ပါတဲ့ catalog entries မှသာ ရွေးထားပါတယ်။
+  (MIT) နဲ့ Spleeter 2stems ONNX conversion အတွက်
+  [sherpa-onnx-spleeter-2stems](https://huggingface.co/csukuangfj/sherpa-onnx-spleeter-2stems)
+  (upstream [Spleeter](https://github.com/deezer/spleeter), MIT) ကို သုံးပါတယ်။
+  Bundled XLANCE MSR weights ကို MIT license ပါတဲ့ catalog entries မှသာ ရွေးထားပါတယ်။
   အခြား catalog models တွေမှာ non-commercial သို့မဟုတ် မဖော်ပြထားတဲ့ license ရှိနိုင်ပါတယ်။
 - Vocals/reverb/percussion တွေ 100% လုံးဝပျောက်မယ်လို့ အာမမခံနိုင်ပါ။
 - Chords က chroma template matching နဲ့ ခန့်မှန်းထားတဲ့ **major/minor triads** ပဲ ဖြစ်ပါတယ်။
@@ -190,24 +239,32 @@ src/rhythmokie/
   ui/library_panel.py  YouTube list, queue controls and ready song selection
   ui/queue.py          Sequential queue and exclusive library lock
   library.py           SQLite library, saved paths and recovery
+  stream.py            WiFi HTTP/SSE playback-state server and manifest
+  qr.py                Pure-Python QR encoder for scan-to-connect URL
   worker.py            JSON progress/result protocol
   engine/audio.py      FFmpeg decoding and WAV mixing
-  engine/separator.py  Demucs inference
+  engine/separator.py  Legacy Demucs inference
   engine/analysis.py   Key/BPM/chord estimates
-  engine/pipeline.py   Cache and per-job exports
-  engine/uvr_separation.py  UVR6 model loading and instrument stems
+  engine/pipeline.py   Cache, action routing and per-job exports
+  engine/model_ids.py  Model IDs, Spleeter/CPU default and device locks
+  engine/spleeter_separation.py  Default Spleeter 2stems CPU ONNX inference
+  engine/uvr_separation.py  Optional UVR6 XLANCE MSR CUDA instrument stems
   engine/youtube.py    Audio-only YouTube downloader
   engine/prepare.py    Download → instrumental + chords → ready library item
   engine/practice.py   Vocal/Rhythm toggle modes and complete practice assets
-  engine/guitar.py     Guitar extraction and lead/rhythm role model
-  resources/uvr_models.json  Pinned model URLs, licenses and SHA-256 hashes
+  engine/guitar.py     Legacy rhythm-guitar role model
+  resources/spleeter_models.json  Pinned Spleeter URLs, license and SHA-256 hashes
+  resources/uvr_models.json  Pinned XLANCE MSR URLs, licenses and SHA-256 hashes
   engine/lyrics.py     Optional user lyrics and TXT/LRC import
   engine/song_links.py StudioMaj7/Chordie chord/lyric sheet import
   engine/sheet_alignment.py Estimated sheet timing and manual sync points
   ui/song_sheet.py     Complete chord/lyrics window with synchronized playback
+  ui/stream_tab.py     WiFi stream toggle, IP/port/protocol details and QR
+  ui/about_tab.py      Creator, CPU/GPU model and streaming summary
   ui/theme.py          Shared color profile 2, palette, controls and dialogs
 ```
 
-Reference APIs: [Demucs](https://github.com/facebookresearch/demucs),
+Reference APIs: [ONNX Runtime](https://onnxruntime.ai/docs/),
+[Demucs](https://github.com/facebookresearch/demucs),
 [Qt media player](https://doc.qt.io/qtforpython-6/PySide6/QtMultimedia/QMediaPlayer.html),
 [librosa](https://librosa.org/doc/latest/index.html).

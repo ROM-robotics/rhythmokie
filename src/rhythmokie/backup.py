@@ -10,6 +10,14 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
+from rhythmokie.engine.model_ids import (
+    DEFAULT_DEVICE,
+    DEFAULT_MODEL,
+    DEVICES,
+    SPLEETER_MODELS,
+    UVR_MODELS,
+    force_device,
+)
 from rhythmokie.library import ACTIVE_STATUSES, STATUSES, Library
 from rhythmokie.storage import unique_folder
 
@@ -224,14 +232,23 @@ def restore_backup(target, archive: Path) -> list[str]:
                     relative = target_rel / relative.relative_to(old_folder)
                 return str(Path(*relative.parts))
 
+            from rhythmokie.engine.separator import MODELS as LEGACY_MODELS
+
+            restored_model = entry.get("model") or DEFAULT_MODEL
+            if restored_model not in (*LEGACY_MODELS, *SPLEETER_MODELS, *UVR_MODELS):
+                restored_model = DEFAULT_MODEL
+            requested_device = entry.get("device") or DEFAULT_DEVICE
+            if requested_device not in DEVICES:
+                requested_device = DEFAULT_DEVICE
+            restored_device = force_device(restored_model, requested_device)
             fields = {
                 "id": song_id,
                 "url": entry["url"],
                 "title": title,
                 "status": entry.get("status") or "queued",
                 "error": entry.get("error") or "",
-                "model": entry.get("model") or "xlance-msr",
-                "device": entry.get("device") or "auto",
+                "model": restored_model,
+                "device": restored_device,
                 "source": remap(entry.get("source")),
                 "audio": remap(entry.get("audio")),
                 "metadata": remap(entry.get("metadata")),

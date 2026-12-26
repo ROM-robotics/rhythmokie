@@ -8,6 +8,7 @@ from rhythmokie.ui.queue import QueueController
 
 class FakeRunner(QObject):
     progress = Signal(str)
+    progress_percent = Signal(float)
     succeeded = Signal(dict)
     failed = Signal(str)
     cancelled = Signal()
@@ -107,3 +108,23 @@ def test_retry_can_change_unavailable_device(controller):
     queue.retry("aaaaaaaaaaa", "htdemucs", "cpu")
     song = queue.library.get("aaaaaaaaaaa")
     assert song["device"] == "cpu" and song["status"] == "queued"
+
+
+def test_queue_forwards_exact_progress_percent(controller):
+    app, queue = controller
+    percents, task_percents = [], []
+    queue.progress_percent.connect(percents.append)
+    queue.task_progress_percent.connect(lambda task_id, value: task_percents.append(value))
+    queue.start()
+    assert percents == [0.0]
+    queue.runner.progress_percent.emit(42.5)
+    assert percents == [0.0, 42.5]
+    queue.runner.complete()
+    app.processEvents()
+    queue.runner.complete()
+    app.processEvents()
+    assert not queue.busy
+    queue.add_task(["--source", "song.wav"])
+    queue.start()
+    queue.runner.progress_percent.emit(17.0)
+    assert task_percents == [17.0]

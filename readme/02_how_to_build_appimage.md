@@ -3,7 +3,10 @@
 အရင် [01_how_to_build_docker_image.md](01_how_to_build_docker_image.md) အတိုင်း full builder
 image ကို တည်ဆောက်ထားပါ။ Python modules၊ virtual environment၊ AI weights နဲ့ build tools
 အားလုံး image ထဲမှာ အဆင်သင့်ရှိပါတယ်။ AppImage မထုတ်ခင် dependencies download/install
-လုပ်ဖို့ သီးခြားအဆင့် မလိုပါ။
+လုပ်ဖို့ သီးခြားအဆင့် မလိုပါ။ Ubuntu 22.04 နဲ့ Ubuntu 26.04 image နှစ်မျိုးလုံးအတွက်
+`docker run` command တွေ အောက်မှာ ပါပါတယ်။
+
+## Ubuntu 22.04 image
 
 Repository root မှာ run ပါ—
 
@@ -17,6 +20,27 @@ docker run --rm --network none \
   romrobotics/rhythmokie_builder:22.04 \
   bash /workspace/.rom_docker/build_app.sh appimage
 ```
+
+## Ubuntu 26.04 image
+
+Ubuntu 26.04 builder image (`romrobotics/rhythmokie_builder:26.04`) ကို သုံးလိုရင် image
+tag ကို ပြောင်းပြီး အောက်အတိုင်း run ပါ။
+
+```bash
+mkdir -p build .rom_docker/dl
+docker run --rm --network none \
+  --user "$(id -u):$(id -g)" \
+  --mount type=bind,source="$(pwd)",target=/workspace,readonly \
+  --mount type=bind,source="$(pwd)/build",target=/build \
+  --mount type=bind,source="$(pwd)/.rom_docker/dl",target=/downloads \
+  romrobotics/rhythmokie_builder:26.04 \
+  bash /workspace/.rom_docker/build_app.sh appimage
+```
+
+Output နဲ့ cache သုံးပုံကတော့ Ubuntu 22.04 build အတိုင်းပဲ ဖြစ်ပါတယ်။ `portable` mode လိုရင်
+နောက်ဆုံး argument ကို `portable` ပြောင်းပါ။ AppImage/portable app ထဲမှာ WiFi Stream tab
+(default port 8765၊ QR နဲ့ HTTP+SSE Android streaming) နဲ့ About tab ပါပြီး stream/QR အတွက်
+build script က module တွေကို အလိုအလျောက် ထည့်ပေးပါတယ်။
 
 Source ကို read-only mount လုပ်ထားပြီး AppImage/binary output က host ရဲ့ `build/` ထဲမှာ
 ထွက်ပါတယ်။ `.rom_docker/dl/` ကို artifacts cache အဖြစ် mount ပြန်သုံးပါတယ်။ Host UID/GID
@@ -67,7 +91,8 @@ APPIMAGE_EXTRACT_AND_RUN=1 ./build/Rhythmokie-x86_64.AppImage
 
 User ရဲ့ lyrics/chords၊ song library နဲ့ downloaded songs တွေကို **image/AppImage ထဲ
 မထည့်ပါ**။ အဲဒီ data တွေက user computer ပေါ်မှာပဲ သိမ်းပါတယ်။ UVR6 XLANCE MSR model weights
-နဲ့ လိုင်စင် notices တွေကတော့ builder image မှတစ်ဆင့် AppImage ထဲပါဝင်ပါတယ်။ ဒါကြောင့်
+နဲ့ လိုင်စင် notices တွေကတော့ builder image မှတစ်ဆင့် AppImage ထဲပါဝင်ပါတယ်။ Spleeter
+2stems CPU weights (~78.6 MB) နဲ့ UVR6 XLANCE MSR GPU weights (~1.64 GB) နှစ်မျိုးလုံးပါဝင်ပြီး
 packaged app မှာ model weights ကို ပထမ run အချိန် ထပ် download လုပ်စရာမလိုပါ။
 
 Build script က source dependency/model inputs နဲ့ image manifest မကိုက်ရင် image ပြန် build

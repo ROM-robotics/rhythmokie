@@ -1,8 +1,13 @@
 {
-  "engine": "UVR6 headless inference",
+  "engine": "Spleeter 2stems CPU (ONNX Runtime) and UVR6 XLANCE MSR headless inference (CUDA)",
+  "default_model": "spleeter-2stems",
+  "default_device": "cpu",
+  "model_catalog": "src/rhythmokie/resources/uvr_models.json",
+  "spleeter_model_catalog": "src/rhythmokie/resources/spleeter_models.json",
+  "bundled_weight_models": 10,
+  "weights_license": "MIT",
   "uvr_repository": "https://github.com/Anjok07/ultimatevocalremovergui",
   "uvr_revision": "d086c9dc388dc563a7555ce1f46a1dbefa44c3d7",
-  "model_catalog": "src/rhythmokie/resources/uvr_models.json",
-  "bundled_weight_models": 8,
-  "weights_license": "MIT"
+  "spleeter_repository": "csukuangfj/sherpa-onnx-spleeter-2stems",
+  "spleeter_revision": "7001ba316a615cacddb3f9ef3ec416661a277e26"
 }

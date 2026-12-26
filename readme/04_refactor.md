@@ -22,7 +22,8 @@ flowchart TB
         WK["rhythmokie.worker"]
         YT["engine.youtube<br/>download audio"]
         PL["engine.pipeline<br/>route · export · analysis"]
-        UVR["engine.uvr_separation<br/>8 licensed UVR models · sequential"]
+        SP["engine.spleeter_separation<br/>default Spleeter 2stems · CPU ONNX"]
+        UVR["engine.uvr_separation<br/>optional XLANCE MSR 8 models · CUDA required"]
         PR["engine.practice<br/>individual stems · remainder · modes"]
     end
 
@@ -33,7 +34,7 @@ flowchart TB
     end
 
     subgraph Assets["Builder / Application Bundle"]
-        MODELS["Bundled UVR weights<br/>MIT · SHA-256 verified"]
+        MODELS["Bundled Spleeter CPU + XLANCE GPU weights<br/>MIT · SHA-256 verified"]
     end
 
     MW --> LP
@@ -45,12 +46,15 @@ flowchart TB
     JR --> WK
     WK --> YT
     WK --> PL
+    PL --> SP
     PL --> UVR
     WK --> PR
     YT --> SRC
     PL --> STEM
     PR --> STEM
+    SP --> STEM
     UVR --> STEM
+    MODELS --> SP
     MODELS --> UVR
     SS --> LY
     MX -.future.-> PL
@@ -62,17 +66,19 @@ flowchart TB
     classDef future fill:#D946EF,stroke:#8B1AA3,color:#FFFFFF,stroke-width:2px,stroke-dasharray: 5 5;
     class MW,LP,SS ui;
     class QC,LIB,TASK queue;
-    class JR,WK,YT,PL,UVR,PR worker;
+    class JR,WK,YT,PL,SP,UVR,PR worker;
     class SRC,STEM,LY,MODELS data;
     class MX future;
 ```
 
 ## Processing queue အလုပ်လုပ်ပုံ
 
-Worker က queue job တစ်ခုအတွင်း UVR XLANCE MSR model တစ်ခုချင်းစီကို အစဉ်လိုက် run ပြီး
-Vocals/Guitar/Keys/Synth/Bass/Drums/Percussion/Orchestra နဲ့ Other remainder stem များကို
-သီချင်းအမည် folder ထဲ သိမ်းပါတယ်။ Queue က worker တစ်ခုတည်းကိုသာ အသုံးပြုလို့ model inference
-များ ထပ်တူမပြေးပါ။
+Worker က queue job တစ်ခုအတွင်း default အနေနဲ့ Spleeter 2stems (CPU) ONNX model ကို run ပြီး
+Vocals/Instrumental stems နှစ်ခုကို သီချင်းအမည် folder ထဲ သိမ်းပါတယ်။ XLANCE MSR
+multi-track/vocals-only ကို ရွေးရင် UVR6 model တွေကို အစဉ်လိုက် run ပြီး
+Vocals/Guitar/Keys/Synth/Bass/Drums/Percussion/Orchestra နဲ့ Other remainder stem များ
+ထုတ်ပါတယ်။ XLANCE MSR အတွက် NVIDIA CUDA GPU မဖြစ်မနေလိုပြီး CPU fallback မရှိပါ။
+Queue က worker တစ်ခုတည်းကိုသာ အသုံးပြုလို့ model inference များ ထပ်တူမပြေးပါ။
 
 ```mermaid
 sequenceDiagram
@@ -141,4 +147,5 @@ stateDiagram-v2
 | Worker | Song တစ်ပုဒ်လျှင် worker တစ်ခုဆောက် | Model ကို worker တစ်ခုတည်းမှာ cache လုပ်ပြီး batch queue ကို ဆက်တိုက် process လုပ်နိုင်တဲ့ long-lived worker သို့ တဖြည်းဖြည်း ရွှေ့ပါ |
 | UI | `MainWindow` ထဲမှာ player/chord/queue state များစွာ | Playback controller နဲ့ queue view model ကို ခွဲထုတ်ပါ |
 | Lyrics | `SongSheetWindow` က HTML render + timing | Rich text rendering ကို `FitLyricsView` နဲ့ ခွဲထားပြီး (ပြီးဆင်း) timing/highlight logic ကို သီးခြား presenter ထဲ ရွှေ့ပါ |
+| Streaming | WiFi Stream tab (default ON, QR, IP/port/protocol) | `stream.py` HTTP+SSE JSON state server; future Android client scan/connect |
 | Mixer | Pre-mixed vocal/rhythm WAV 4 modes | `engine/mix.py` mix graph + streaming `AudioMixerPlayer` ကို ထည့်ပါ |
