@@ -4,6 +4,8 @@ import argparse
 import hashlib
 import json
 import os
+import platform
+import re
 import shutil
 import sys
 import tempfile
@@ -23,6 +25,50 @@ INPUTS = (
     "src/rhythmokie/engine/guitar.py",
 )
 APPIMAGE_TOOLS = ("appimagetool-x86_64.AppImage", "runtime-x86_64")
+
+
+def _read_os_release(path: Path) -> dict[str, str]:
+    values: dict[str, str] = {}
+    if not path.is_file():
+        return values
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+            value = value[1:-1]
+        values[key.strip()] = value
+    return values
+
+
+def target_os() -> dict[str, str]:
+    """Describe the OS of the builder image that packages the application."""
+    release_path = Path(os.environ.get("RHYTHMOKIE_OS_RELEASE", "/etc/os-release"))
+    release = _read_os_release(release_path)
+    override = os.environ.get("RHYTHMOKIE_TARGET_OS", "").strip()
+    if override:
+        parts = override.split(None, 1)
+        name = parts[0]
+        version = parts[1] if len(parts) > 1 else ""
+    else:
+        name = release.get("ID", "").strip() or platform.system()
+        version = release.get("VERSION_ID", "").strip()
+        if name[:1].islower():
+            name = name[:1].upper() + name[1:]
+    display = f"{name} {version}".strip()
+    slug = re.sub(r"[^A-Za-z0-9._-]+", "-", display).strip("-") or platform.system()
+    architecture = platform.machine()
+    system = platform.system()
+    return {
+        "target_os": display,
+        "os_name": name,
+        "os_version": version,
+        "os_slug": slug,
+        "architecture": architecture,
+        "platform": f"{system} {display} {architecture}".strip(),
+    }
 
 
 def digest(path: Path) -> str:
@@ -108,12 +154,17 @@ def seed(source: Path, image_assets: Path, downloads: Path) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("record", "verify", "seed"))
+    parser.add_argument("action", choices=("record", "verify", "seed", "target-os"))
+    parser.add_argument("--slug", action="store_true", help="Print only the filename OS slug")
     parser.add_argument("--source", type=Path, default=Path("/workspace"))
     parser.add_argument("--image-assets", type=Path, default=Path("/opt/rhythmokie-assets"))
     parser.add_argument("--downloads", type=Path, default=Path("/downloads"))
     args = parser.parse_args()
     try:
+        if args.action == "target-os":
+            info = target_os()
+            print(info["os_slug"] if args.slug else json.dumps(info, indent=2) + "\n", end="")
+            return 0
         if args.action == "record":
             record(args.source, args.image_assets)
         elif args.action == "verify":

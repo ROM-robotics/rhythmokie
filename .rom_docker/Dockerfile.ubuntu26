@@ -59,8 +59,12 @@ ENV VIRTUAL_ENV=/opt/venv \
     QT_QPA_PLATFORM=offscreen
 RUN python -m pip install --no-cache-dir --upgrade \
     -r /opt/rhythmokie/.rom_docker/requirements-build.txt
-RUN python /opt/rhythmokie/.rom_docker/install_torch.py \
-    --cache /tmp/torch-wheels \
+# Reuse verified CUDA wheels cached in the repo instead of downloading every build.
+RUN --mount=type=bind,source=.rom_docker/torch-wheels/ubuntu26,target=/torch-wheels-cache,readonly \
+    mkdir -p /tmp/torch-wheels \
+    && cp -a /torch-wheels-cache/. /tmp/torch-wheels/ \
+    && python /opt/rhythmokie/.rom_docker/install_torch.py \
+        --cache /tmp/torch-wheels \
     && rm -rf /tmp/torch-wheels
 RUN python -m pip install --no-cache-dir --no-build-isolation \
         --constraint /opt/rhythmokie/.rom_docker/constraints-cuda.txt \

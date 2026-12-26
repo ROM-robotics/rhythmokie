@@ -134,6 +134,32 @@ def test_stale_image_stops_build_before_packaging(builder, tmp_path):
     assert not downloads.exists()
 
 
+def test_target_os_reads_os_release_for_appimage_name(tmp_path, monkeypatch):
+    release = tmp_path / "os-release"
+    release.write_text('ID=ubuntu\nVERSION_ID="22.04"\n', encoding="utf-8")
+    monkeypatch.setenv("RHYTHMOKIE_OS_RELEASE", str(release))
+    monkeypatch.delenv("RHYTHMOKIE_TARGET_OS", raising=False)
+    info = artifacts.target_os()
+    assert info["target_os"] == "Ubuntu 22.04"
+    assert info["os_name"] == "Ubuntu"
+    assert info["os_version"] == "22.04"
+    assert info["os_slug"] == "Ubuntu-22.04"
+
+
+def test_target_os_name_can_be_overridden_for_build(monkeypatch):
+    monkeypatch.setenv("RHYTHMOKIE_TARGET_OS", "Ubuntu 26.04")
+    info = artifacts.target_os()
+    assert info["target_os"] == "Ubuntu 26.04"
+    assert info["os_slug"] == "Ubuntu-26.04"
+
+
+def test_appimage_and_build_info_include_target_os_name():
+    build_app = (PROJECT / ".rom_docker/build_app.sh").read_text(encoding="utf-8")
+    assert 'target-os --slug' in build_app
+    assert 'Rhythmokie-${target_os_slug}-x86_64.AppImage' in build_app
+    assert '> "$portable_root/build-info.json"' in build_app
+
+
 def test_tool_download_error_page_is_rejected_before_image_manifest(tmp_path, monkeypatch):
     spec = importlib.util.spec_from_file_location(
         "build_tools", PROJECT / ".rom_docker/build_tools.py"
@@ -234,3 +260,58 @@ def test_permanent_http_error_does_not_repeat_downloads(tmp_path, monkeypatch, t
         helper.download("https://example.test/runtime", tmp_path / "runtime-x86_64")
     assert len(calls) == 1
     assert not list(tmp_path.iterdir())
+
+
+def test_torch_download_resumes_after_timeout_without_total_time_cap(tmp_path, monkeypatch):
+    spec = importlib.util.spec_from_file_location(
+        "install_torch", PROJECT / ".rom_docker/install_torch.py"
+    )
+    torch_install = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(torch_install)
+    monkeypatch.setattr(torch_install, "_addresses", lambda host: ["203.0.113.10"])
+    commands = []
+    target = tmp_path / "torch.whl"
+
+    def run(command, **kwargs):
+        commands.append(command)
+        partial = Path(command[command.index("--output") + 1])
+        if len(commands) == 1:
+            partial.write_bytes(b"partial wheel bytes")
+            return subprocess.CompletedProcess(command, 28, "", "Operation timed out")
+        partial.write_bytes(b"partial wheel bytes complete")
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(torch_install.subprocess, "run", run)
+    torch_install._curl("https://download-r2.pytorch.org/whl/torch.whl", target)
+    assert len(commands) == 2
+    assert "--continue-at" in commands[0] and "-" in commands[0]
+    assert "--max-time" not in commands[0]
+    assert commands[0][commands[0].index("--output") + 1] == str(tmp_path / "torch.whl.part")
+    assert target.read_bytes() == b"partial wheel bytes complete"
+    assert not (tmp_path / "torch.whl.part").exists()
+
+
+def test_both_dockerfiles_reuse_target_os_torch_wheel_cache():
+    for name, folder in (("Dockerfile", "ubuntu22"), ("Dockerfile.ubuntu26", "ubuntu26")):
+        dockerfile = (PROJECT / ".rom_docker" / name).read_text(encoding="utf-8")
+        assert f"source=.rom_docker/torch-wheels/{folder}" in dockerfile
+        assert f"target=/torch-wheels-cache" in dockerfile
+        assert "torch-wheels-cache" in dockerfile
+    ignore = (PROJECT / ".gitignore").read_text(encoding="utf-8")
+    assert ".rom_docker/torch-wheels/ubuntu22/*" in ignore
+    assert ".rom_docker/torch-wheels/ubuntu26/*" in ignore
+
+
+def test_torch_prepare_only_downloads_without_pip_install(tmp_path, monkeypatch):
+    spec = importlib.util.spec_from_file_location(
+        "install_torch_prepare", PROJECT / ".rom_docker/install_torch.py"
+    )
+    torch_install = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(torch_install)
+    wheel = tmp_path / "torch.whl"
+    wheel.write_bytes(b"verified wheel")
+    calls = []
+    monkeypatch.setattr(torch_install, "prepare_wheels", lambda cache: [wheel])
+    monkeypatch.setattr(torch_install.subprocess, "run", lambda *a, **kw: calls.append(a))
+    assert torch_install.prepare_wheels(tmp_path) == [wheel]
+    assert calls == []

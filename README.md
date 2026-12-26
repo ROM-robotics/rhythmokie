@@ -119,6 +119,13 @@ YouTube download/vocal separation တွေကို queue တစ်ခုတည
 - **About** tab မှာ `R O M  D Y N A M I C S  Co.,Ltd` မှ ဖန်တီးထားကြောင်း၊ default Spleeter
   2stems CPU model၊ optional XLANCE MSR CUDA GPU models နဲ့ WiFi stream အသုံးပြုနည်းကို
   အတိုချုပ် ရှင်းပြထားပါတယ်။
+- **Android client app** က `android_client_app/` ထဲမှာ Kotlin native နဲ့ ပါပါတယ်။ QR scan
+  ပြီး `/connect` → `/events` SSE ကနေ lyrics/chord/playback state ကို real time ပြပါတယ်။
+  Debug APK ထုတ်ရန် `android_client_app/scripts/build_debug_apk.sh` ကို run ပါ။ Script က
+  `romrobotics/android_app_builder:ubuntu22.04` image ကို သုံးပြီး
+  `android_client_app/build/RhythmokieClient-debug.apk` ထုတ်ပေးပါတယ်။
+  အသေးစိတ်ကို [Android client guide](readme/08_android_client_app.md) နဲ့
+  [android_client_app/README.md](android_client_app/README.md) မှာ ကြည့်ပါ။
 
 ## Track controls နဲ့ playback
 
@@ -232,6 +239,13 @@ python scripts/smoke_separation.py
 ```
 
 ```text
+android_client_app/
+  app/src/main/java/com/romrobotics/rhythmokie/client/
+    MainActivity.kt      QR scan, connection, lyrics/chord realtime UI
+    StreamClient.kt      HTTP manifest + SSE stream client and reconnect loop
+    StreamEndpoint.kt    QR/URL validation
+    PlaybackState.kt     stream JSON state parser
+  scripts/build_debug_apk.sh  Android debug APK build with builder image
 src/rhythmokie/
   __main__.py          App entry point
   ui/main_window.py    File/actions/player/chord table

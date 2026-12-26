@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="accent">#FC532B</color>
+    <color name="accent_dark">#CC3D1C</color>
+    <color name="active_line_bg">#FFF0EA</color>
+    <color name="active_line_stroke">#FC532B</color>
+    <color name="amber">#9A5B00</color>
+    <color name="amber_bg">#FFE8B8</color>
+    <color name="app_background">#E8E9F4</color>
+    <color name="badge_off_bg">#E0E0E0</color>
+    <color name="badge_off_text">#555555</color>
+    <color name="button_secondary">#E8E9F4</color>
+    <color name="foreground">#242220</color>
+    <color name="green">#1B7F4B</color>
+    <color name="green_bg">#D9F2E3</color>
+    <color name="ic_launcher_background">#E8E9F4</color>
+    <color name="indicator_inactive">#C6C6C6</color>
+    <color name="line_bg">#FDFBFC</color>
+    <color name="line_stroke">#E6DEDE</color>
+    <color name="muted">#7A7A7A</color>
+    <color name="red">#B3261E</color>
+    <color name="red_bg">#FADBD8</color>
+    <color name="surface">#FDFBFC</color>
+    <color name="surface_alt">#FEFEFE</color>
+    <color name="white">#FFFFFF</color>
+    <string name="app_name">Rhythmokie Client</string>
+    <style name="PrimaryButton" parent="Widget.AppCompat.Button">
+        <item name="android:backgroundTint">@color/accent</item>
+        <item name="android:textColor">@color/white</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:minHeight">48dp</item>
+    </style>
+    <style name="SecondaryButton" parent="Widget.AppCompat.Button">
+        <item name="android:backgroundTint">@color/button_secondary</item>
+        <item name="android:textColor">@color/foreground</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:minHeight">40dp</item>
+    </style>
+    <style name="SectionLabel">
+        <item name="android:textColor">@color/muted</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0.08</item>
+    </style>
+    <style name="Theme.RhythmokieClient" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="colorPrimary">@color/accent</item>
+        <item name="colorPrimaryDark">@color/accent_dark</item>
+        <item name="colorAccent">@color/accent</item>
+        <item name="android:windowBackground">@color/app_background</item>
+        <item name="android:colorBackground">@color/app_background</item>
+        <item name="android:statusBarColor">@color/app_background</item>
+        <item name="android:navigationBarColor">@color/surface</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:fontFamily">sans</item>
+    </style>
+    <style name="Theme.RhythmokieScanner" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#111827</item>
+        <item name="android:statusBarColor">#111827</item>
+        <item name="android:navigationBarColor">#111827</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

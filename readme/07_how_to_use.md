@@ -9,11 +9,12 @@ Windows portable ZIP အတွက် [Windows build guide](06_windows_build.md) 
 Linux မှာ—
 
 ```bash
-chmod +x build/Rhythmokie-x86_64.AppImage
-./build/Rhythmokie-x86_64.AppImage
+chmod +x build/Rhythmokie-Ubuntu-22.04-x86_64.AppImage
+./build/Rhythmokie-Ubuntu-22.04-x86_64.AppImage
 ```
 
-FUSE မရှိရင် `APPIMAGE_EXTRACT_AND_RUN=1 ./build/Rhythmokie-x86_64.AppImage` သုံးပါ။
+FUSE မရှိရင် `APPIMAGE_EXTRACT_AND_RUN=1 ./build/Rhythmokie-Ubuntu-22.04-x86_64.AppImage` သုံးပါ။
+Ubuntu 26.04 builder နဲ့ build ရင် file အမည်က `Rhythmokie-Ubuntu-26.04-x86_64.AppImage` ဖြစ်ပါတယ်။
 Windows မှာ ZIP ကို folder တစ်ခုထဲ အပြည့် extract လုပ်ပြီး `Rhythmokie.exe` ဖွင့်ပါ။
 `_internal` folder ကို executable နဲ့အတူထားပါ။
 
@@ -62,6 +63,21 @@ Download၊ vocal separation၊ mode render နဲ့ chord analysis တစ်�
 **About** tab မှာ `R O M  D Y N A M I C S  Co.,Ltd` မှ ဖန်တီးထားကြောင်း၊ CPU default
 Spleeter 2stems model၊ optional NVIDIA CUDA XLANCE MSR GPU models နဲ့ WiFi stream
 အသုံးပြုနည်းတွေကို အတိုချုပ် ဖတ်နိုင်ပါတယ်။
+
+Android client app ကို `android_client_app/` ထဲမှာ Kotlin native နဲ့ ပေးထားပါတယ်။
+Debug APK ထုတ်ရန်—
+
+```bash
+cd android_client_app
+chmod +x scripts/build_debug_apk.sh
+./scripts/build_debug_apk.sh
+```
+
+`romrobotics/android_app_builder:ubuntu22.04` image ကို သုံးပြီး
+`android_client_app/build/RhythmokieClient-debug.apk` ထုတ်ပေးပါတယ်။
+Android phone မှာ install လုပ်ပြီး WiFi Stream tab ရဲ့ QR ကို scan ဖတ်ကာ
+lyrics/chords ကို real time ကြည့်နိုင်ပါတယ်။ အသေးစိတ်ကို
+[08_android_client_app.md](08_android_client_app.md) မှာ ကြည့်ပါ။
 
 ## Lyrics နဲ့ မူရင်း chords link ထည့်ခြင်း
 

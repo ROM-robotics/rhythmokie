@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="app_background">#E8E9F4</color>
+    <color name="surface">#FDFBFC</color>
+    <color name="surface_alt">#FEFEFE</color>
+    <color name="foreground">#242220</color>
+    <color name="muted">#7A7A7A</color>
+    <color name="accent">#FC532B</color>
+    <color name="accent_dark">#CC3D1C</color>
+    <color name="indicator_inactive">#C6C6C6</color>
+    <color name="active_line_bg">#FFF0EA</color>
+    <color name="active_line_stroke">#FC532B</color>
+    <color name="line_bg">#FDFBFC</color>
+    <color name="line_stroke">#E6DEDE</color>
+    <color name="white">#FFFFFF</color>
+    <color name="button_secondary">#E8E9F4</color>
+    <color name="green">#1B7F4B</color>
+    <color name="green_bg">#D9F2E3</color>
+    <color name="amber">#9A5B00</color>
+    <color name="amber_bg">#FFE8B8</color>
+    <color name="red">#B3261E</color>
+    <color name="red_bg">#FADBD8</color>
+    <color name="badge_off_bg">#E0E0E0</color>
+    <color name="badge_off_text">#555555</color>
+    <color name="ic_launcher_background">#E8E9F4</color>
+</resources>

@@ -80,8 +80,16 @@ portable_root="$build_root/portable/rhythmokie"
 "$build_python" -c \
     'import importlib.metadata as m; print("\n".join(sorted(d.metadata.get("Name", "unknown") + "==" + d.version for d in m.distributions())))' \
     > "$build_root/installed-packages.txt"
+target_os_slug="$("$build_python" "$source_root/.rom_docker/artifacts.py" target-os --slug)"
+if [[ -z "$target_os_slug" ]]; then
+    echo 'Could not determine the build target OS name.' >&2
+    exit 2
+fi
+"$build_python" "$source_root/.rom_docker/artifacts.py" target-os \
+    > "$portable_root/build-info.json"
 
 if [[ "$build_mode" == portable ]]; then
+    echo "Build target OS: $target_os_slug"
     echo "Portable application: $portable_root/rhythmokie"
     exit 0
 fi
@@ -103,10 +111,12 @@ install -m 644 "$source_root/.rom_docker/rhythmokie.svg" \
     "$source_root/.rom_docker/rhythmokie.svg" "$appdir/rhythmokie.png"
 ln -sfn rhythmokie.png "$appdir/.DirIcon"
 
+appimage_name="Rhythmokie-${target_os_slug}-x86_64.AppImage"
 ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 \
     "$download_root/appimagetool-x86_64.AppImage" \
     --no-appstream \
     --runtime-file "$download_root/runtime-x86_64" \
-    "$appdir" "$work_directory/Rhythmokie-x86_64.AppImage"
-mv -f "$work_directory/Rhythmokie-x86_64.AppImage" "$build_root/Rhythmokie-x86_64.AppImage"
-echo "AppImage: $build_root/Rhythmokie-x86_64.AppImage"
+    "$appdir" "$work_directory/$appimage_name"
+mv -f "$work_directory/$appimage_name" "$build_root/$appimage_name"
+echo "Build target OS: $target_os_slug"
+echo "AppImage: $build_root/$appimage_name"

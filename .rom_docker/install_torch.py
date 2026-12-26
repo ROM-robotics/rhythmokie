@@ -50,7 +50,13 @@ def _addresses(host: str) -> list[str]:
     return addresses
 
 
-def _curl(url: str, target: Path, *, timeout: int = 600) -> None:
+def _curl(
+    url: str,
+    target: Path,
+    *,
+    attempts: int = 5,
+    timeout: int | None = None,
+) -> None:
     host = urlsplit(url).hostname
     if not host:
         raise ValueError(f"Invalid wheel URL: {url}")
@@ -60,36 +66,46 @@ def _curl(url: str, target: Path, *, timeout: int = 600) -> None:
     if host.endswith("pytorch.org"):
         addresses["download.pytorch.org"] = _addresses("download.pytorch.org")
         addresses["download-r2.pytorch.org"] = _addresses("download-r2.pytorch.org")
-    for address in addresses[host]:
-        partial = target.with_suffix(target.suffix + ".part")
-        partial.unlink(missing_ok=True)
-        command = [
-            "curl",
-            "--fail",
-            "--location",
-            "--silent",
-            "--show-error",
-            "--connect-timeout",
-            "10",
-            "--max-time",
-            str(timeout),
-        ]
-        for resolved_host, ips in addresses.items():
-            resolved_ip = address if resolved_host == host else ips[0]
-            command.extend(["--resolve", f"{resolved_host}:443:{resolved_ip}"])
-        command.extend([url, "--output", str(partial)])
-        result = subprocess.run(command, capture_output=True, text=True, check=False)
-        if result.returncode == 0:
-            partial.replace(target)
-            return
-        errors.append(result.stderr.strip())
-        partial.unlink(missing_ok=True)
+    partial = target.with_suffix(target.suffix + ".part")
+    for _attempt in range(attempts):
+        for address in addresses[host]:
+            command = [
+                "curl",
+                "--fail",
+                "--location",
+                "--silent",
+                "--show-error",
+                "--connect-timeout",
+                "15",
+                "--speed-limit",
+                "1024",
+                "--speed-time",
+                "120",
+                "--continue-at",
+                "-",
+            ]
+            if timeout is not None:
+                command.extend(["--max-time", str(timeout)])
+            for resolved_host, ips in addresses.items():
+                resolved_ip = address if resolved_host == host else ips[0]
+                command.extend(["--resolve", f"{resolved_host}:443:{resolved_ip}"])
+            command.extend([url, "--output", str(partial)])
+            result = subprocess.run(command, capture_output=True, text=True, check=False)
+            if result.returncode == 0:
+                partial.replace(target)
+                return
+            errors.append(result.stderr.strip() or f"curl exit {result.returncode}")
+            # A server that rejects resume ranges needs a fresh file; transient timeouts
+            # keep the partial file so the next attempt can continue from its last byte.
+            if result.returncode in (33, 416):
+                partial.unlink(missing_ok=True)
     raise RuntimeError(f"Could not download {url}: {'; '.join(errors)}")
 
 
 def wheel_from_index(package: str, index: str, cache: Path) -> Path:
     html_path = cache / f"{package}-index.html"
-    _curl(index, html_path)
+    if not html_path.is_file() or not html_path.stat().st_size:
+        _curl(index, html_path)
     parser = WheelLinks()
     parser.feed(html_path.read_text(encoding="utf-8"))
     suffix = f"{PYTHON_TAG}-{PLATFORM_TAG}.whl"
@@ -113,18 +129,23 @@ def wheel_from_index(package: str, index: str, cache: Path) -> Path:
         raise RuntimeError(f"PyTorch index did not publish a SHA-256 for {package}.")
     filename = unquote(parts.path.rsplit("/", 1)[-1])
     target = cache / filename
-    if not target.is_file() or _sha256(target) != expected.group(1):
+    expected_digest = expected.group(1)
+    if target.is_file() and _sha256(target) == expected_digest:
+        return target
+    url = match.split("#", 1)[0]
+    for _attempt in range(2):
         target.unlink(missing_ok=True)
-        _curl(match.split("#", 1)[0], target)
-    if _sha256(target) != expected.group(1):
+        _curl(url, target)
+        if _sha256(target) == expected_digest:
+            return target
         target.unlink(missing_ok=True)
-        raise RuntimeError(f"SHA-256 mismatch for {package} {CUDA_VERSION} wheel.")
-    return target
+        target.with_suffix(target.suffix + ".part").unlink(missing_ok=True)
+    raise RuntimeError(f"SHA-256 mismatch for {package} {CUDA_VERSION} wheel.")
 
 
-def install(cache: Path) -> None:
+def prepare_wheels(cache: Path) -> list[Path]:
     cache.mkdir(parents=True, exist_ok=True)
-    wheels = [
+    return [
         wheel_from_index(
             name,
             f"https://download.pytorch.org/whl/{CUDA_VERSION}/{name}/",
@@ -132,6 +153,10 @@ def install(cache: Path) -> None:
         )
         for name in ("torch", "torchaudio")
     ]
+
+
+def install(cache: Path) -> None:
+    wheels = prepare_wheels(cache)
     subprocess.run(
         [
             sys.executable,
@@ -150,5 +175,14 @@ def install(cache: Path) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cache", type=Path, default=Path("/downloads/torch-wheels"))
+    parser.add_argument(
+        "--prepare-only",
+        action="store_true",
+        help="Download and verify wheels into the cache without installing them",
+    )
     args = parser.parse_args()
-    install(args.cache)
+    if args.prepare_only:
+        for wheel in prepare_wheels(args.cache):
+            print(wheel)
+    else:
+        install(args.cache)

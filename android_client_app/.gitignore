@@ -1,0 +1,10 @@
+.gradle/
+.build-cache/
+.idea/
+local.properties
+*.iml
+app/build/
+
+# Keep the generated Android debug APK out of ignore rules so it can be tracked.
+!build/
+!build/RhythmokieClient-debug.apk

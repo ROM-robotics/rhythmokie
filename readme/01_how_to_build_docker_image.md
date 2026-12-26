@@ -4,6 +4,29 @@ Repository root မှာ အောက်က **docker build တစ်ကြိ�
 ဖြစ်ရပြီး Linux x86_64 builder အတွက် internet နဲ့ disk space GB အများအပြား လိုပါတယ်။
 Ubuntu 22.04 image နဲ့ Ubuntu 26.04 image နှစ်မျိုးလုံးအတွက် command တွေ အောက်မှာ ပါပါတယ်။
 
+## PyTorch wheel cache (build မလုပ်ခင်)
+
+Builder image နှစ်ခုအတွက် CUDA wheel files ကို repo ထဲမှာ သီးခြားသိမ်းထားပါတယ်—
+
+- `.rom_docker/torch-wheels/ubuntu22/` — Ubuntu 22.04 builder အတွက်
+- `.rom_docker/torch-wheels/ubuntu26/` — Ubuntu 26.04 builder အတွက်
+
+ဒီ directory တွေမှာ `torch-2.9.1+cu128-cp311-cp311-manylinux_2_28_x86_64.whl` နဲ့
+`torchaudio-2.9.1+cu128-cp311-cp311-manylinux_2_28_x86_64.whl` တို့ ပါပြီး `.gitignore` မှာ
+ignore ထားလို့ git မတက်ပါ။ Dockerfile က အဲဒီ cache ကို build ချိန်မှာ `/tmp/torch-wheels`
+ထဲ copy ပြီး install လုပ်တာမို့ `docker build` တိုင်း torch wheel ကို ပြန် download မလုပ်ပါ။
+
+Cache မရှိတော့ရင် သို့မဟုတ် torch version update လုပ်ချိန်—
+
+```bash
+cd ~/Desktop/Git/rhythmokie
+bash .rom_docker/prepare_torch_cache.sh ubuntu22 ubuntu26
+```
+
+Script က `/tmp/torch-wheels` ထဲမှာ ကျန်နေတဲ့ wheel/partial/index files ရှိရင် အရင်ကူးယူပြီး
+ကျန်တာကို SHA-256 စစ်ကာ download လုပ်ပါတယ်။ ပြီးသွားရင် အောက်က `docker build`
+command ကို run ပါ။ `--no-cache` မထည့်ပါနဲ့။
+
 ## Ubuntu 22.04 image
 
 ```bash
@@ -106,6 +129,12 @@ Model preparation နဲ့ tool downloads ကို Docker layers သီးခ�
 ပြတ်ရင် ပြီးထားတဲ့ models ကို ပြန်ယူစရာမလိုပါ။ အဟောင်း combined `RUN` အဆင့်မှာ ပျက်သွားတဲ့
 model files တွေက completed layer အဖြစ် cache မဖြစ်ခဲ့လို့ ပထမ rebuild မှာ ပြန်ယူရနိုင်ပါတယ်။
 Hugging Face ရဲ့ unauthenticated warning က ဒီ error ရဲ့အကြောင်းရင်း မဟုတ်ပါ။
+
+## PyTorch wheel download timeout
+
+`install_torch.py` က total timeout မထားဘဲ နှေးလွန်းတဲ့ connection ကို `--speed-time` နဲ့
+ရပ်ပြီး `--continue-at -` နဲ့ partial file ကနေ ဆက်ယူပါတယ်။ Cache ထဲမှာ verified wheel ရှိရင်
+PyTorch index/torch wheel ကို ပြန် download မလုပ်ပါ။
 
 Docker files/instructions ကို
 [06_docker_and_appimage_rules.md](../rom_dynamics_rules/.rom_dynamics_rules/06_docker_and_appimage_rules.md)
