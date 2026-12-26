@@ -115,11 +115,16 @@ class MainWindow(QMainWindow):
         title.setObjectName("title")
         title_row = QHBoxLayout()
         title_row.addWidget(title, 1)
-        self.lyrics_search_button = QPushButton("သီချင်းစာသားရှာရန်")
+        self.lyrics_search_button = QPushButton("မြန်မာ သီချင်း စာသား/chord ရှာရန်")
         self.lyrics_search_button.clicked.connect(
-            lambda: QDesktopServices.openUrl(QUrl("https://studiomaj7.com/songs"))
+            lambda: QDesktopServices.openUrl(QUrl("https://studiomaj7.com"))
         )
         title_row.addWidget(self.lyrics_search_button)
+        self.english_lyrics_search_button = QPushButton("English သီချင်း စာသား/chord ရှာရန်")
+        self.english_lyrics_search_button.clicked.connect(
+            lambda: QDesktopServices.openUrl(QUrl("https://www.chordie.com"))
+        )
+        title_row.addWidget(self.english_lyrics_search_button)
         layout.addLayout(title_row)
         self.source_tabs = QTabWidget()
         self.source_tabs.setMinimumHeight(270)
@@ -220,7 +225,8 @@ class MainWindow(QMainWindow):
         sheet_row = QHBoxLayout()
         self.lyrics_url = QLineEdit()
         self.lyrics_url.setPlaceholderText(
-            "Chords / lyrics link (optional): https://studiomaj7.com/songs/2156/"
+            "Chords / lyrics link (optional): https://studiomaj7.com/songs/2156/ "
+            "or https://www.chordie.com/source-songs/6721409/"
         )
         self.lyrics_url.returnPressed.connect(self._load_sheet_link)
         self.load_sheet_button = QPushButton("Load chords / lyrics")

@@ -1,4 +1,4 @@
-"""Import a user-selected StudioMaj7 song sheet without executing website content."""
+"""Import a user-selected StudioMaj7 or Chordie song sheet without executing website content."""
 
 import re
 from dataclasses import dataclass, field
@@ -7,7 +7,9 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-SEARCH_URL = "https://studiomaj7.com/songs"
+SEARCH_URL = "https://studiomaj7.com"
+STUDIOMAJ7_HOSTS = ("studiomaj7.com", "www.studiomaj7.com")
+CHORDIE_HOSTS = ("www.chordie.com", "chordie.com")
 MAX_PAGE_BYTES = 2_000_000
 MAX_SHEET_LINES = 2_000
 MAX_SHEET_CHORDS = 4_000
@@ -17,26 +19,39 @@ _IGNORED = {"script", "style", "svg", "button", "nav", "form", "iframe", "noscri
 _INLINE = {"a", "b", "br", "code", "em", "i", "small", "span", "strong", "sub", "sup", "u"}
 
 
-def song_url(value: str) -> str:
-    """Validate a public song URL and discard tracking/query/fragment components."""
+def _song_target(value: str) -> tuple[str, str]:
     try:
         parts = urlsplit(value.strip())
+        host = (parts.hostname or "").lower()
         if (
             parts.scheme != "https"
-            or (parts.hostname or "").lower() not in ("studiomaj7.com", "www.studiomaj7.com")
             or parts.username is not None
             or parts.password is not None
             or parts.port not in (None, 443)
         ):
             raise ValueError
-        match = re.fullmatch(r"/songs/([0-9]+)/?", parts.path)
-        if not match:
-            raise ValueError
+        if host in STUDIOMAJ7_HOSTS:
+            match = re.fullmatch(r"/songs/([0-9]+)/?", parts.path)
+            if not match:
+                raise ValueError
+            return f"https://studiomaj7.com/songs/{match[1]}/", "StudioMaj7"
+        if host in CHORDIE_HOSTS:
+            match = re.fullmatch(r"/source-songs/([0-9]+)/?", parts.path)
+            if not match:
+                raise ValueError
+            return f"https://www.chordie.com/source-songs/{match[1]}/", "Chordie"
+        raise ValueError
     except (ValueError, AttributeError):
         raise ValueError(
-            "Use a StudioMaj7 song link such as https://studiomaj7.com/songs/2156/."
+            "Use a StudioMaj7 song link such as https://studiomaj7.com/songs/2156/ or a "
+            "Chordie source-song link such as "
+            "https://www.chordie.com/source-songs/6721409/."
         ) from None
-    return f"https://studiomaj7.com/songs/{match[1]}/"
+
+
+def song_url(value: str) -> str:
+    """Validate a public song URL and discard tracking/query/fragment components."""
+    return _song_target(value)[0]
 
 
 @dataclass
@@ -157,8 +172,8 @@ def _inline_rows(children: list, section: bool = False, preformatted: bool = Fal
         if child.tag == "br":
             finish()
             return
-        if "data-chord" in child.attrs:
-            label = (child.attrs["data-chord"] or _plain(child)).strip()
+        if "data-chord" in child.attrs or "chord" in _classes(child):
+            label = (child.attrs.get("data-chord") or _plain(child)).strip()
             if label and len(label) <= 64:
                 chords.append({"offset": len(text), "label": label})
             return
@@ -190,20 +205,48 @@ def _sheet_rows(node: _Node) -> list[dict]:
     return rows
 
 
+def _chordie_rows(content: _Node) -> list[dict]:
+    rows = []
+    stack = [content]
+    while stack:
+        node = stack.pop()
+        if _ignored(node):
+            continue
+        classes = _classes(node)
+        if "sheet-line" in classes:
+            if "kind-tab" not in classes:
+                rows.extend(
+                    _inline_rows(
+                        node.children,
+                        section="kind-comment" in classes and "song-note" not in classes,
+                    )
+                )
+            continue
+        stack.extend(
+            child for child in reversed(node.children) if isinstance(child, _Node)
+        )
+    return rows
+
+
 def parse_song_page(html: str, url: str) -> dict:
     """Preserve original rows and chord offsets. The website supplies no timing."""
-    canonical = song_url(url)
+    canonical, source = _song_target(url)
     if len(html) > MAX_PAGE_BYTES:
         raise ValueError("The song page is too large to import.")
     parser = _PageParser()
     parser.feed(html)
     parser.close()
-    content = _find(parser.root, lambda node: "lyrics-content" in _classes(node))
+    if source == "Chordie":
+        content = _find(parser.root, lambda node: "song-sheet" in _classes(node))
+        missing = "No Chordie chords/lyrics sheet was found on this page."
+    else:
+        content = _find(parser.root, lambda node: "lyrics-content" in _classes(node))
+        if content is None:
+            content = _find(parser.root, lambda node: "lyrics-content-container" in _classes(node))
+        missing = "No StudioMaj7 chords/lyrics sheet was found on this page."
     if content is None:
-        content = _find(parser.root, lambda node: "lyrics-content-container" in _classes(node))
-    if content is None:
-        raise ValueError("No StudioMaj7 chords/lyrics sheet was found on this page.")
-    lines = _sheet_rows(content)
+        raise ValueError(missing)
+    lines = _chordie_rows(content) if source == "Chordie" else _sheet_rows(content)
     if (
         len(lines) > MAX_SHEET_LINES
         or sum(len(line["chords"]) for line in lines) > MAX_SHEET_CHORDS
@@ -212,12 +255,12 @@ def parse_song_page(html: str, url: str) -> dict:
     if not lines or not any(
         line["chords"] or line["text"] for line in lines if not line.get("section")
     ):
-        raise ValueError("This StudioMaj7 song sheet is empty.")
+        raise ValueError(f"This {source} song sheet is empty.")
     heading = _find(parser.root, lambda node: node.tag == "h1")
-    title = re.sub(r"\s+", " ", _plain(heading)).strip() if heading else "StudioMaj7 song"
+    title = re.sub(r"\s+", " ", _plain(heading)).strip() if heading else f"{source} song"
     return {
         "status": "linked",
-        "source": "StudioMaj7",
+        "source": source,
         "source_url": canonical,
         "title": title,
         "text": "\n".join(line["text"] for line in lines),
@@ -233,8 +276,8 @@ class _SongRedirects(HTTPRedirectHandler):
 
 
 def fetch_song_sheet(url: str) -> dict:
-    """Fetch only an explicitly supplied public StudioMaj7 song, with bounded reads."""
-    canonical = song_url(url)
+    """Fetch only an explicitly supplied public song, with bounded reads."""
+    canonical, source = _song_target(url)
     request = Request(
         canonical,
         headers={
@@ -255,9 +298,9 @@ def fetch_song_sheet(url: str) -> dict:
             encoding = response.headers.get_content_charset() or "utf-8"
             page = raw.decode(encoding)
     except HTTPError as error:
-        raise ValueError(f"StudioMaj7 could not load this song (HTTP {error.code}).") from error
+        raise ValueError(f"{source} could not load this song (HTTP {error.code}).") from error
     except (URLError, OSError) as error:
-        raise ValueError("Cannot reach StudioMaj7. Check the connection and try again.") from error
+        raise ValueError(f"Cannot reach {source}. Check the connection and try again.") from error
     except (UnicodeError, LookupError) as error:
-        raise ValueError("The StudioMaj7 page has an unsupported text encoding.") from error
+        raise ValueError(f"The {source} page has an unsupported text encoding.") from error
     return parse_song_page(page, final_url)

@@ -39,12 +39,14 @@ Main window နဲ့ chord/lyrics window နှစ်ခုစလုံးမ�
 
 ## Lyrics နဲ့ မူရင်း chords link ထည့်ခြင်း
 
-1. Main window ရဲ့ **သီချင်းစာသားရှာရန်** button က `https://studiomaj7.com/songs` ကို
-   browser မှာဖွင့်ပေးပါတယ်။ သက်ဆိုင်ရာသီချင်းကို ရှာပါ။
+1. Main window ရဲ့ **မြန်မာ သီချင်း စာသား/chord ရှာရန်** button က `https://studiomaj7.com`
+   ကိုလည်းကောင်း၊ **English သီချင်း စာသား/chord ရှာရန်** button က
+   `https://www.chordie.com` ကိုလည်းကောင်း browser မှာဖွင့်ပေးပါတယ်။ သက်ဆိုင်ရာသီချင်းကို ရှာပါ။
 2. App မှာ သက်ဆိုင်တဲ့ ready သီချင်းကို Sing selected နဲ့ဖွင့်ပါ။ Link field အောက်က
    **Chords / lyrics for: သီချင်းအမည်** ကို စစ်ပါ။ Library row ရွေးရုံနဲ့ လက်ရှိသီချင်း မပြောင်းပါ။
-3. `https://studiomaj7.com/songs/2156/` လို song URL ကို optional link field ထဲ ထည့်ပြီး
-   **Load chords / lyrics** နှိပ်ပါ။ Import က background မှာ လုပ်တာမို့ playback ဆက်သုံးနိုင်ပါတယ်။
+3. `https://studiomaj7.com/songs/2156/` သို့မဟုတ် `https://www.chordie.com/source-songs/6721409/`
+   လို song URL ကို optional link field ထဲ ထည့်ပြီး **Load chords / lyrics** နှိပ်ပါ။
+   Import က background မှာ လုပ်တာမို့ playback ဆက်သုံးနိုင်ပါတယ်။
 4. Chord/lyrics window မှာ မူရင်းစာသားနဲ့ မူရင်း chord တွေ၊ AI chord timeline ကို သီးခြားမြင်ရပါမယ်။
    မူရင်း chord ကို စာသားနဲ့ တွဲပြထားပြီး လက်ရှိ AI chord / sheet chord နှစ်ခုစလုံး animate လုပ်ပါတယ်။
    Web URL ကနေ ထည့်ထားတဲ့ lyrics ကို **fit size** နဲ့ အငြိမ်ပြထားပြီး scrolling မလုပ်ဘဲ
@@ -57,7 +59,7 @@ Import မအောင်မြင်ရင် အရင်သိမ်းထာ
 
 ## Animation timing ချိန်ခြင်း
 
-StudioMaj7 sheet တွေမှာ သီချင်း playback timestamps မပါပါ။ Source chords ရဲ့ အစဉ်ကို AI chord
+StudioMaj7 နဲ့ Chordie sheet တွေမှာ သီချင်း playback timestamps မပါပါ။ Source chords ရဲ့ အစဉ်ကို AI chord
 အစဉ်နဲ့ တွဲပြီး timing ခန့်မှန်းပါတယ်။ ဒါကြောင့် **Sheet timing: ခန့်မှန်းထားပါတယ်** လို့ ပြထားပါတယ်။
 တခြား recording၊ instrumental intro၊ section အထပ်၊ repeat signs တွေကြောင့် timing ကွာနိုင်ပါတယ်။
 

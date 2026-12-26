@@ -2,6 +2,9 @@
 
 Repository root မှာ အောက်က **docker build တစ်ကြိမ်** လုပ်ပါ။ Docker Engine running
 ဖြစ်ရပြီး Linux x86_64 builder အတွက် internet နဲ့ disk space GB အများအပြား လိုပါတယ်။
+Ubuntu 22.04 image နဲ့ Ubuntu 26.04 image နှစ်မျိုးလုံးအတွက် command တွေ အောက်မှာ ပါပါတယ်။
+
+## Ubuntu 22.04 image
 
 ```bash
 docker build --network host \
@@ -12,11 +15,33 @@ docker build --network host \
 ဒီ command က container image ပဲ တည်ဆောက်ပါတယ်။ AppImage မထုတ်သေးပါ။ Image ပြီးသွားရင်
 [02_how_to_build_app.md](02_how_to_build_app.md) အတိုင်း ကိုယ်တိုင် AppImage ထုတ်နိုင်ပါတယ်။
 
+## Ubuntu 26.04 image
+
+Ubuntu 26.04 base အတွက် [Dockerfile.ubuntu26](Dockerfile.ubuntu26) ကို သုံးပြီး tag ကို
+`romrobotics/rhythmokie_builder:26.04` ပေးပါ။
+
+```bash
+docker build --network host \
+  --file .rom_docker/Dockerfile.ubuntu26 \
+  --tag romrobotics/rhythmokie_builder:26.04 .
+```
+
+Ubuntu 24.04 ကတည်းက t64 package အမည်တွေ သုံးတာကြောင့် `Dockerfile.ubuntu26` ထဲမှာ
+`libasound2` အစား `libasound2t64` ထည့်ထားပါတယ်။ Python 3.11.18၊ module versions၊
+AI weights နဲ့ AppImage tools တွေကတော့ Ubuntu 22.04 image နဲ့ အတူတူပါပဲ။
+
+Ubuntu 26.04 image ထဲက versions ကြည့်ရန်—
+
+```bash
+docker run --rm romrobotics/rhythmokie_builder:26.04 \
+  cat /opt/venv/installed-packages.txt
+```
+
 ## Image ထဲမှာ ကြိုတင်ပြင်ဆင်ထားမယ့်အရာများ
 
 | အရာ | ပါဝင်မည့်အရာ / နေရာ |
 | --- | --- |
-| Python | Ubuntu 22.04 / Python 3.11၊ `/opt/venv` virtual environment |
+| Python | Ubuntu 22.04 သို့မဟုတ် Ubuntu 26.04 / Python 3.11၊ `/opt/venv` virtual environment |
 | App modules | PySide6, numpy, soundfile, librosa, yt-dlp နဲ့ transitive dependencies |
 | AI modules | UVR6 headless inference၊ Torch/Torchaudio 2.9.1 CUDA 12.8၊ ONNX Runtime |
 | Build tools | PyInstaller 6.18.0၊ pip/setuptools/wheel၊ compiler၊ patchelf/binutils |
@@ -58,7 +83,7 @@ AppImage build မှာ repository source ကို `/workspace` မှာ moun
 image ပြန် build ပါ။ Build script က source inputs ကို image manifest နဲ့ နှိုင်းယှဉ်ပြီး
 မကိုက်တဲ့ image ကို အသုံးမပြုဘဲ ရှင်းလင်းတဲ့ error နဲ့ ရပ်ပါမယ်။
 
-Dockerfile/system packages ပြောင်းရင်လည်း အပေါ်က `docker build` command ကို ပြန်လုပ်ပါ။
+Dockerfile/system packages ပြောင်းရင်လည်း အပေါ်က သက်ဆိုင်ရာ `docker build` command ကို ပြန်လုပ်ပါ။
 Docker က မပြောင်းတဲ့ layers ကို cache ပြန်သုံးပါတယ်။ PyTorch CUDA 12.8 wheels ကို PyTorch index မှ
 checksum စစ်ပြီးရယူရန် DoH သုံးထားတာကြောင့် container ထဲ `download.pytorch.org` DNS မရတဲ့
 ပတ်ဝန်းကျင်တွင်လည်း install လုပ်နိုင်ပါတယ်။ PyPI/Google DoH ကွန်ရက်ကိုယ်တိုင် ပိတ်နေပါက

@@ -3,7 +3,10 @@
 အရင် [01_how_to_build_docker_image.md](01_how_to_build_docker_image.md) အတိုင်း full builder
 image ကို တည်ဆောက်ထားပါ။ Python modules၊ virtual environment၊ AI weights နဲ့ build tools
 အားလုံး image ထဲမှာ အဆင်သင့်ရှိပါတယ်။ AppImage မထုတ်ခင် dependencies download/install
-လုပ်ဖို့ သီးခြားအဆင့် မလိုပါ။
+လုပ်ဖို့ သီးခြားအဆင့် မလိုပါ။ Ubuntu 22.04 နဲ့ Ubuntu 26.04 image နှစ်မျိုးလုံးအတွက်
+`docker run` command တွေ အောက်မှာ ပါပါတယ်။
+
+## Ubuntu 22.04 image
 
 Repository root မှာ run ပါ—
 
@@ -17,6 +20,25 @@ docker run --rm --network none \
   romrobotics/rhythmokie_builder:22.04 \
   bash /workspace/.rom_docker/build_app.sh appimage
 ```
+
+## Ubuntu 26.04 image
+
+Ubuntu 26.04 builder image (`romrobotics/rhythmokie_builder:26.04`) ကို သုံးလိုရင် image
+tag ကို ပြောင်းပြီး အောက်အတိုင်း run ပါ။
+
+```bash
+mkdir -p build .rom_docker/dl
+docker run --rm --network none \
+  --user "$(id -u):$(id -g)" \
+  --mount type=bind,source="$(pwd)",target=/workspace,readonly \
+  --mount type=bind,source="$(pwd)/build",target=/build \
+  --mount type=bind,source="$(pwd)/.rom_docker/dl",target=/downloads \
+  romrobotics/rhythmokie_builder:26.04 \
+  bash /workspace/.rom_docker/build_app.sh appimage
+```
+
+Output နဲ့ cache သုံးပုံကတော့ Ubuntu 22.04 build အတိုင်းပဲ ဖြစ်ပါတယ်။ `portable` mode လိုရင်
+နောက်ဆုံး argument ကို `portable` ပြောင်းပါ။
 
 Source ကို read-only mount လုပ်ထားပြီး AppImage/binary output က host ရဲ့ `build/` ထဲမှာ
 ထွက်ပါတယ်။ `.rom_docker/dl/` ကို artifacts cache အဖြစ် mount ပြန်သုံးပါတယ်။ Host UID/GID
@@ -74,4 +96,5 @@ Build script က source dependency/model inputs နဲ့ image manifest မက�
 လုပ်ဖို့ ပြောပြီး packaging မစခင် ရပ်ပါမယ်။ UI/source သီးသန့်ပြောင်းတာကတော့ source mount
 ကနေ ချက်ချင်းသုံးလို့ image rebuild မလိုပါ။ App အသုံးပြုနည်းက
 [07_how_to_use.md](../readme/07_how_to_use.md) မှာပါ။ Windows အတွက်
-[06_windows_build.md](../readme/06_windows_build.md) ကို ကြည့်ပါ။
+[03_how_to_build_window_app.md](03_how_to_build_window_app.md) နဲ့ iOS/iPad အတွက်
+[04_how_to_build_ios_ipad_app.md](04_how_to_build_ios_ipad_app.md) ကို ကြည့်ပါ။

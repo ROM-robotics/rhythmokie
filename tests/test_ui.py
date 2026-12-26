@@ -284,7 +284,7 @@ def test_sheet_fetch_is_bound_to_original_song_when_selection_changes(
     window.close()
 
 
-def test_search_button_opens_song_directory(app, tmp_path, monkeypatch):
+def test_search_buttons_open_song_sites(app, tmp_path, monkeypatch):
     from rhythmokie.ui import main_window
 
     opened = []
@@ -292,9 +292,13 @@ def test_search_button_opens_song_directory(app, tmp_path, monkeypatch):
         main_window.QDesktopServices, "openUrl", lambda url: opened.append(url.toString())
     )
     window = MainWindow(library_root=tmp_path / "library")
-    assert window.lyrics_search_button.text() == "သီချင်းစာသားရှာရန်"
+    assert window.lyrics_search_button.text() == "မြန်မာ သီချင်း စာသား/chord ရှာရန်"
+    assert window.english_lyrics_search_button.text() == (
+        "English သီချင်း စာသား/chord ရှာရန်"
+    )
     window.lyrics_search_button.click()
-    assert opened == ["https://studiomaj7.com/songs"]
+    window.english_lyrics_search_button.click()
+    assert opened == ["https://studiomaj7.com", "https://www.chordie.com"]
     window.close()
 
 

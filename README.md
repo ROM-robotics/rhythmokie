@@ -7,7 +7,7 @@ Model အသစ် train လုပ်ဖို့ မလိုပါ။ Audio �
 Container image ကို [`docker build` guide](readme/01_how_to_build_docker_image.md) အတိုင်း
 တည်ဆောက်ပါ။ Python modules၊ build tools နဲ့ AI model weights တွေကို image ထဲမှာ ကြိုထည့်ပါတယ်။
 ပြီးရင် [`docker run` နဲ့ AppImage build နည်း](readme/02_how_to_build_appimage.md) ကို သုံးပါ။
-Windows အတွက် [GitHub Actions build guide](readme/06_windows_build.md) ရှိပါတယ်။
+Windows အတွက် [Windows portable build guide](readme/06_windows_build.md) ရှိပါတယ်။
 Lyrics/chords user data ကို image ထဲမထည့်ဘဲ user စက်မှာပဲ သိမ်းပါတယ်။
 
 ## Ubuntu setup (Python 3.11–3.12)
@@ -107,9 +107,11 @@ UVR6 က XLANCE MSR model တစ်ခုချင်းစီနဲ့ track �
 mix ကိုပြန်တည်ဆောက်နိုင်ပါတယ်။ AI separation က ခန့်မှန်းချက်ဖြစ်လို့ track အချင်းချင်း
 တချို့အသံထပ်ပါနိုင်ပါတယ်။ Model/UVR code licenses နဲ့ attributions က output app ထဲမှာ ပါပါတယ်။
 
-Main window ရဲ့ **သီချင်းစာသားရှာရန်** က [StudioMaj7 songs](https://studiomaj7.com/songs)
-ကို browser မှာ ဖွင့်ပေးပါတယ်။ သီချင်းကို Sing selected နဲ့ဖွင့်ပြီး optional link field ထဲမှာ
-`https://studiomaj7.com/songs/2156/` လို song URL ထည့်ကာ **Load chords / lyrics** နှိပ်ပါ။
+Main window ရဲ့ **မြန်မာ သီချင်း စာသား/chord ရှာရန်** က [StudioMaj7](https://studiomaj7.com)
+ကိုလည်းကောင်း၊ **English သီချင်း စာသား/chord ရှာရန်** က [Chordie](https://www.chordie.com)
+ကိုလည်းကောင်း browser မှာ ဖွင့်ပေးပါတယ်။ သီချင်းကို Sing selected နဲ့ဖွင့်ပြီး optional link field ထဲမှာ
+`https://studiomaj7.com/songs/2156/` သို့မဟုတ် `https://www.chordie.com/source-songs/6721409/`
+လို song URL ထည့်ကာ **Load chords / lyrics** နှိပ်ပါ။
 Link ကို အောက်က **Chords / lyrics for** မှာပြထားတဲ့ လက်ရှိသီချင်းနဲ့ ဆက်စပ်သိမ်းပါတယ်။
 
 Link မထည့်ထားရင် **lyrics မပါဘဲ AI chords ပဲပြပါတယ်**။ Link ထည့်ထားရင် မူရင်း lyrics/chords
@@ -200,7 +202,7 @@ src/rhythmokie/
   engine/guitar.py     Guitar extraction and lead/rhythm role model
   resources/uvr_models.json  Pinned model URLs, licenses and SHA-256 hashes
   engine/lyrics.py     Optional user lyrics and TXT/LRC import
-  engine/song_links.py StudioMaj7 chord/lyric sheet import
+  engine/song_links.py StudioMaj7/Chordie chord/lyric sheet import
   engine/sheet_alignment.py Estimated sheet timing and manual sync points
   ui/song_sheet.py     Complete chord/lyrics window with synchronized playback
   ui/theme.py          Shared color profile 2, palette, controls and dialogs

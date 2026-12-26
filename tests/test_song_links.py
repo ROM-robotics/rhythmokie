@@ -32,6 +32,30 @@ PAGE = """
 </div></article><footer>Ignore footer</footer></body></html>
 """
 
+CHORDIE_PAGE = """
+<html><body><nav>Ignore navigation</nav>
+<h1 class="song-reader-label">Practice song</h1>
+<section class="song-sheet reader-compact-lines" aria-label="Song">
+  <div class="sheet-line section-verse kind-comment"><span class="lyric">VERSE 1:</span></div>
+  <div class="sheet-line section-verse kind-text blank-song-line"><span class="lyric"> </span></div>
+  <div class="sheet-line section-verse kind-text has-chords"><span class="lyric"> </span>
+    <span class="lyric-piece"><span class="chord">C</span><span class="lyric">First</span></span>
+    <span class="lyric"> phrase </span>
+    <span class="lyric-piece"><span class="chord">G/B</span><span class="lyric">then</span></span>
+    <span class="lyric"> second</span>
+  </div>
+  <div class="sheet-line section-verse kind-text has-chords chord-only-line">
+    <span class="lyric"> </span>
+    <span class="lyric-piece"><span class="chord">Am</span><span class="lyric"> </span></span>
+    <span class="lyric-piece"><span class="chord">F</span><span class="lyric"> </span></span>
+  </div>
+  <div class="sheet-line section-verse kind-tab"><pre>E--0--|</pre></div>
+  <div class="sheet-line section-verse kind-comment song-note"><span class="lyric">Note</span></div>
+</section>
+<section class="song-source-view"><pre class="chordpro">Ignore source text</pre></section>
+</body></html>
+"""
+
 
 def test_song_sheet_preserves_original_chord_positions_and_rows():
     result = song_links.parse_song_page(PAGE, "https://studiomaj7.com/songs/2156/")
@@ -54,6 +78,27 @@ def test_song_sheet_preserves_original_chord_positions_and_rows():
     assert "Ignore" not in result["text"]
 
 
+def test_chordie_song_sheet_preserves_chords_and_skips_tablature():
+    result = song_links.parse_song_page(
+        CHORDIE_PAGE, "https://www.chordie.com/source-songs/6721409/"
+    )
+    assert result["status"] == "linked"
+    assert result["source"] == "Chordie"
+    assert result["source_url"] == "https://www.chordie.com/source-songs/6721409/"
+    assert result["title"] == "Practice song"
+    assert result["lines"][0] == {"text": "VERSE 1:", "chords": [], "section": True}
+    assert result["lines"][1] == {
+        "text": "First phrase then second",
+        "chords": [{"offset": 0, "label": "C"}, {"offset": 13, "label": "G/B"}],
+    }
+    assert result["lines"][2]["chords"] == [
+        {"offset": 0, "label": "Am"},
+        {"offset": 0, "label": "F"},
+    ]
+    assert result["lines"][3] == {"text": "Note", "chords": []}
+    assert [line["text"] for line in result["lines"]].count("E--0--|") == 0
+
+
 @pytest.mark.parametrize(
     "value",
     [
@@ -74,10 +119,31 @@ def test_only_public_studiomaj7_song_urls_are_accepted(value):
         song_links.song_url(value)
 
 
+@pytest.mark.parametrize(
+    "value",
+    [
+        "http://www.chordie.com/source-songs/6721409/",
+        "https://www.chordie.com.evil.example/source-songs/6721409/",
+        "https://evil.example/source-songs/6721409/",
+        "https://user:password@www.chordie.com/source-songs/6721409/",
+        "https://www.chordie.com:444/source-songs/6721409/",
+        "https://www.chordie.com/source-songs/6721409/extra",
+        "https://www.chordie.com/source-songs/../private",
+        "https://www.chordie.com/source-songs/",
+    ],
+)
+def test_only_public_chordie_source_song_urls_are_accepted(value):
+    with pytest.raises(ValueError, match="Chordie source-song link"):
+        song_links.song_url(value)
+
+
 def test_song_url_removes_tracking_and_normalizes_www():
     assert song_links.song_url(
         " https://www.studiomaj7.com:443/songs/42?utm_source=app#sheet "
     ) == ("https://studiomaj7.com/songs/42/")
+    assert song_links.song_url(
+        " https://chordie.com:443/source-songs/42?utm_source=app#sheet "
+    ) == ("https://www.chordie.com/source-songs/42/")
 
 
 def test_redirect_to_another_host_is_rejected_before_following():
