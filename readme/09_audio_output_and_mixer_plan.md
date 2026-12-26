@@ -46,6 +46,7 @@ StreamingMixer (44.1 kHz stereo, sample-accurate layer mix)
 - `src/rhythmokie/ui/main_window.py`
   - **Audio Output** tab — Output 1 / Output 2 device selectors
   - device တစ်ခုချင်းစီအတွက် Volume slider နဲ့ Master Volume slider
+  - Output 1/2 တစ်ခုချင်းစီအတွက် Left/Right speaker beep test buttons
   - device selection နဲ့ volume ကို `QSettings` မှာ သိမ်းခြင်း
   - device hot-plug ဖြစ်ရင် combo list နဲ့ active output ကို refresh လုပ်ခြင်း
   - YouTube queue & library / Local audio tools tab များထဲမှာ playback · lyrics ·
@@ -63,7 +64,12 @@ StreamingMixer (44.1 kHz stereo, sample-accurate layer mix)
 4. Output 1 နဲ့ Output 2 အတွက် **Vol** slider ကို သီးခြားချိန်ပါ။
    Output နှစ်ခုလုံးအပေါ် တစ်ပြိုင်တည်း သက်ရောက်စေချင်ရင် **Master volume** slider
    ကို သီးခြားချိန်ပါ။
-5. ရွေးထားတဲ့ device နဲ့ volume တွေကို `QSettings` မှာ မှတ်ထားလို့ app ပြန်ဖွင့်ရင်
+5. Speaker အသံစမ်းချင်ရင် Output 1/2 row ရဲ့ **L / R speaker icon buttons** ကို
+   နှိပ်ပါ။ 880 Hz beep ကို ရွေးထားတဲ့ device ရဲ့ left သို့မဟုတ် right channel တစ်ခုတည်း
+   မှာ 320 ms ထွက်ပါတယ်။ Output 2 ကို `Off (single output)` ထားချိန်မှာ Output 2
+   test buttons တွေ disable ဖြစ်နေပါတယ်။ Beep မထွက်ရင် device selector၊ Output
+   Volume နဲ့ Master volume ကို စစ်ပါ။
+6. ရွေးထားတဲ့ device နဲ့ volume တွေကို `QSettings` မှာ မှတ်ထားလို့ app ပြန်ဖွင့်ရင်
    ပြန်သုံးပါတယ်။
 
 ### အရေးကြီးတဲ့မှတ်ချက်များ

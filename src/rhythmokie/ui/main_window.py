@@ -2,8 +2,16 @@ import hashlib
 import json
 from pathlib import Path
 
-from PySide6.QtCore import QSettings, QStandardPaths, Qt, QUrl
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtCore import QPointF, QRectF, QSettings, QSize, QStandardPaths, Qt, QUrl
+from PySide6.QtGui import (
+    QColor,
+    QDesktopServices,
+    QIcon,
+    QPainter,
+    QPen,
+    QPixmap,
+    QPolygonF,
+)
 from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtWidgets import (
     QComboBox,
@@ -60,6 +68,44 @@ def _setting_int(settings: QSettings, key: str, default: int, minimum: int, maxi
     except (TypeError, ValueError):
         value = default
     return max(minimum, min(maximum, value))
+
+
+def _speaker_test_icon(channel: str) -> QIcon:
+    """Draw a small speaker icon with an L/R channel badge."""
+    channel = "right" if str(channel).lower() == "right" else "left"
+    pixmap = QPixmap(44, 38)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    ink = QColor("#242220")
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(ink)
+    painter.drawRoundedRect(QRectF(4, 14, 6, 11), 1.5, 1.5)
+    painter.drawPolygon(
+        QPolygonF(
+            [
+                QPointF(10, 15),
+                QPointF(20, 8),
+                QPointF(20, 31),
+                QPointF(10, 24),
+            ]
+        )
+    )
+    painter.setPen(QPen(ink, 2.0))
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.drawArc(QRectF(19, 11, 11, 17), -55 * 16, 110 * 16)
+    painter.drawArc(QRectF(19, 7, 18, 25), -50 * 16, 100 * 16)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QColor("#FC532B"))
+    painter.drawEllipse(QRectF(1, 23, 16, 15))
+    painter.setPen(QColor("#FFFFFF"))
+    font = painter.font()
+    font.setBold(True)
+    font.setPixelSize(10)
+    painter.setFont(font)
+    painter.drawText(QRectF(1, 23, 16, 15), Qt.AlignmentFlag.AlignCenter, channel[0].upper())
+    painter.end()
+    return QIcon(pixmap)
 
 
 class MainWindow(QMainWindow):
@@ -400,6 +446,14 @@ class MainWindow(QMainWindow):
         self.secondary_output_volume.setMaximumWidth(120)
         self.secondary_output_volume.setToolTip("Volume for output 2")
         output_grid.addWidget(self.secondary_output_volume, 1, 3)
+        self.primary_left_test = self._make_speaker_test_button("primary", "left")
+        self.primary_right_test = self._make_speaker_test_button("primary", "right")
+        self.secondary_left_test = self._make_speaker_test_button("secondary", "left")
+        self.secondary_right_test = self._make_speaker_test_button("secondary", "right")
+        output_grid.addWidget(self.primary_left_test, 0, 4)
+        output_grid.addWidget(self.primary_right_test, 0, 5)
+        output_grid.addWidget(self.secondary_left_test, 1, 4)
+        output_grid.addWidget(self.secondary_right_test, 1, 5)
         output_grid.setColumnStretch(1, 1)
         output_layout.addLayout(output_grid)
         master_row = QHBoxLayout()
@@ -416,6 +470,13 @@ class MainWindow(QMainWindow):
         self.output_status.setWordWrap(True)
         self.output_status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         output_layout.addWidget(self.output_status)
+        self.output_test_status = QLabel(
+            "L / R speaker buttons ကို နှိပ်ပြီး သက်ဆိုင်ရာ output မှာ beep စမ်းပါ။"
+        )
+        self.output_test_status.setObjectName("outputTestStatus")
+        self.output_test_status.setWordWrap(True)
+        self.output_test_status.setStyleSheet("font-size: 12px; color: #8A8A8A;")
+        output_layout.addWidget(self.output_test_status)
         audio_output_layout.addWidget(audio_card)
         audio_hint = QLabel(
             "Shared PCM blocks ကို device တစ်ခုချင်းစီဆီ ပို့ပြီး Volume ကို သီးခြားချိန်ထားပါတယ်။ "
@@ -582,6 +643,40 @@ class MainWindow(QMainWindow):
             )
         self._update_stream_state()
 
+    def _make_speaker_test_button(self, role: str, channel: str) -> QPushButton:
+        label = "Output 1" if role == "primary" else "Output 2"
+        side = "Left" if channel == "left" else "Right"
+        tip = f"{label} · {side} speaker ကို beep နဲ့ စမ်းရန်"
+        button = QPushButton()
+        button.setObjectName(f"{role}{channel.capitalize()}Test")
+        button.setIcon(_speaker_test_icon(channel))
+        button.setIconSize(QSize(24, 22))
+        button.setFixedSize(38, 30)
+        button.setToolTip(tip)
+        button.setAccessibleName(tip)
+        button.clicked.connect(
+            lambda checked=False, r=role, c=channel: self._test_output_beep(r, c)
+        )
+        return button
+
+    def _update_output_test_buttons(self) -> None:
+        if not hasattr(self, "primary_left_test"):
+            return
+        primary_ok = bool(self.primary_output.currentData())
+        secondary_ok = bool(self.secondary_output.currentData())
+        for button in (self.primary_left_test, self.primary_right_test):
+            button.setEnabled(primary_ok)
+        for button in (self.secondary_left_test, self.secondary_right_test):
+            button.setEnabled(secondary_ok)
+
+    def _test_output_beep(self, role: str, channel: str) -> bool:
+        label = "Output 1" if role == "primary" else "Output 2"
+        side = "Left" if channel == "left" else "Right"
+        ok = bool(self.audio_engine.play_test_tone(role, channel))
+        if ok:
+            self.output_test_status.setText(f"▶ Test beep: {label} · {side} speaker")
+        return ok
+
     def _refresh_audio_outputs(self, *_args) -> None:
         if not hasattr(self, "primary_output") or self._output_refreshing:
             return
@@ -617,6 +712,7 @@ class MainWindow(QMainWindow):
             self.secondary_output.blockSignals(False)
             self._output_refreshing = False
         self._apply_audio_outputs()
+        self._update_output_test_buttons()
 
     @staticmethod
     def _output_device_name(device_id: str, devices) -> str:
@@ -634,6 +730,7 @@ class MainWindow(QMainWindow):
         settings.setValue("audio/primary_device", self._output_primary_id)
         settings.setValue("audio/secondary_device", self._output_secondary_id)
         self._apply_audio_outputs()
+        self._update_output_test_buttons()
 
     def _output_volume_changed(self, *_args) -> None:
         if self._output_refreshing:
@@ -1298,6 +1395,8 @@ class MainWindow(QMainWindow):
 
     def _playback_error(self, message: str) -> None:
         self._status(f"Playback unavailable: {message}")
+        if hasattr(self, "output_test_status"):
+            self.output_test_status.setText(f"Audio: {message}")
 
     def _open_folder(self) -> None:
         if self.last_folder:

@@ -7,6 +7,7 @@ from rhythmokie.engine.mixer import (
     PcmConverter,
     StreamingMixer,
     StreamingResampler,
+    build_test_tone_pcm,
     prepare_audio_source,
 )
 
@@ -115,3 +116,33 @@ def test_pcm_converter_formats_channels_and_rate():
     assert resampled.max_output_frames >= int(frames * 48000 / 44100) + 1
     with pytest.raises(ValueError):
         PcmConverter(44100, 44100, 2, "bad-format")
+
+
+def test_test_tone_pcm_isolates_left_right_and_supported_formats():
+    frames = 4800
+    left = np.frombuffer(
+        build_test_tone_pcm(48000, 2, "int16", channel="left", duration_ms=100, level=0.5),
+        dtype="<i2",
+    ).reshape(-1, 2)
+    right = np.frombuffer(
+        build_test_tone_pcm(48000, 2, "int16", channel="right", duration_ms=100, level=0.5),
+        dtype="<i2",
+    ).reshape(-1, 2)
+    assert left.shape == right.shape == (frames, 2)
+    assert np.max(np.abs(left[:, 0])) > 10000
+    assert np.max(np.abs(left[:, 1])) == 0
+    assert np.max(np.abs(right[:, 0])) == 0
+    assert np.max(np.abs(right[:, 1])) > 10000
+    assert abs(int(left[0, 0])) < 100 and abs(int(left[-1, 0])) < 100
+    mono = np.frombuffer(
+        build_test_tone_pcm(44100, 1, "uint8", channel="left", duration_ms=100),
+        dtype=np.uint8,
+    )
+    assert mono.shape == (4410,)
+    assert int(mono.max()) > 150 and int(mono.min()) < 106
+    floats = build_test_tone_pcm(44100, 2, "float32", channel="both", duration_ms=100)
+    assert len(floats) == 4410 * 2 * 4
+    with pytest.raises(ValueError):
+        build_test_tone_pcm(44100, 2, "bad-format")
+    with pytest.raises(ValueError):
+        build_test_tone_pcm(44100, 2, "int16", channel="center")

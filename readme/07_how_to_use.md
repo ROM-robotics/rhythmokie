@@ -55,7 +55,12 @@ Download၊ vocal separation၊ mode render နဲ့ chord analysis တစ်�
    Default က `Off (single output)` ဖြစ်ပါတယ်။
 3. Output 1 နဲ့ Output 2 အတွက် Volume ကို သီးခြားချိန်ပြီး **Master volume** ကို
    output အားလုံးအတွက် သုံးပါ။
-4. ရွေးထားတဲ့ device နဲ့ volume တွေကို app မှတ်ထားပြီး device hot-plug ဖြစ်ရင်
+4. Output တစ်ခုချင်းစီရဲ့ ညာဘက်က **L / R speaker icon buttons** ကို နှိပ်ရင်
+   သက်ဆိုင်ရာ device ရဲ့ left သို့မဟုတ် right channel မှာ beep အသံတိုလေး ထွက်ပါတယ်။
+   Beep မထွက်ရင် device selector မှာ speaker/headphone output ကို ရွေးထားခြင်း၊
+   Output Volume နဲ့ Master volume မသုညဖြစ်ခြင်းကို စစ်ပါ။ Output 2 ကို
+   `Off (single output)` ထားချိန်မှာ Output 2 beep buttons တွေ disable ဖြစ်နေပါတယ်။
+5. ရွေးထားတဲ့ device နဲ့ volume တွေကို app မှတ်ထားပြီး device hot-plug ဖြစ်ရင်
    list ကို refresh လုပ်ပါတယ်။
 5. Headphone နဲ့ speaker ကို room တစ်ခုတည်းမှာ တစ်ပြိုင်တည်းဖွင့်ရင် acoustic echo
    ဖြစ်နိုင်ပါတယ်။ Bluetooth device latency ကို လက်ရှိ version မှာ manual delay trim

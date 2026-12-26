@@ -22,6 +22,7 @@ from rhythmokie.engine.mixer import (
     PcmConverter,
     StreamingMixer,
     TemporaryAudioWorkspace,
+    build_test_tone_pcm,
     prepare_audio_source,
 )
 
@@ -264,6 +265,92 @@ class AudioOutputSink:
             pass
 
 
+class _TestTonePlayer(QObject):
+    """Play one short PCM beep through a temporary QAudioSink."""
+
+    def __init__(
+        self,
+        device,
+        qformat,
+        data: bytes,
+        duration_ms: int,
+        *,
+        parent=None,
+        on_finished=None,
+    ):
+        super().__init__(parent)
+        self._data = bytes(data)
+        self._offset = 0
+        self._bytes_per_frame = max(1, int(qformat.bytesPerFrame()))
+        self._finished = False
+        self._on_finished = on_finished
+        self.sink = QAudioSink(device, qformat, self)
+        try:
+            self.sink.setBufferSize(max(len(self._data), 32768))
+        except Exception:
+            pass
+        self._io_device = self.sink.start()
+        if self._io_device is None:
+            raise RuntimeError(f"Cannot open audio output: {_device_name(device)}")
+        try:
+            error = self.sink.error()
+        except Exception as error:
+            raise RuntimeError(f"Audio output error on {_device_name(device)}: {error}") from error
+        if not _is_no_error(error):
+            raise RuntimeError(f"Audio output error on {_device_name(device)}: {error}")
+        self._timer = QTimer(self)
+        self._timer.setInterval(10)
+        self._timer.timeout.connect(self._write_more)
+        self._stop_timer = QTimer(self)
+        self._stop_timer.setSingleShot(True)
+        self._stop_timer.timeout.connect(self.stop_now)
+        self._timer.start()
+        self._stop_timer.start(max(250, int(duration_ms) + 180))
+        self._write_more()
+
+    def _write_more(self) -> None:
+        if self._finished or self._io_device is None:
+            return
+        for _ in range(16):
+            if self._offset >= len(self._data):
+                return
+            try:
+                free = int(self.sink.bytesFree())
+            except Exception:
+                return
+            if free < self._bytes_per_frame:
+                return
+            count = min(len(self._data) - self._offset, free, 8192)
+            count -= count % self._bytes_per_frame
+            if count <= 0:
+                return
+            try:
+                chunk = self._data[self._offset : self._offset + count]
+                written = int(self._io_device.write(chunk))
+            except Exception:
+                return
+            if written <= 0:
+                return
+            self._offset += written
+
+    def stop_now(self) -> None:
+        if self._finished:
+            return
+        self._finished = True
+        self._timer.stop()
+        self._stop_timer.stop()
+        try:
+            self.sink.stop()
+        except Exception:
+            pass
+        self._io_device = None
+        callback = self._on_finished
+        self._on_finished = None
+        if callback is not None:
+            callback(self)
+        self.deleteLater()
+
+
 class AudioEngine(QObject):
     """One streaming mixer fanned out to one or two audio output devices.
 
@@ -294,6 +381,7 @@ class AudioEngine(QObject):
         self._position_ms = 0
         self._duration_ms = 0
         self._sinks: list[AudioOutputSink] = []
+        self._test_tones: list[_TestTonePlayer] = []
         self._fallback = True
         self._play_base_ms = 0
         self._play_started_at = 0.0
@@ -410,7 +498,89 @@ class AudioEngine(QObject):
         if self._mixer is not None:
             self._mixer.set_layer_gain(key, gain)
 
+    def _test_tone_output(self, role: str) -> tuple[object | None, float]:
+        if role == "secondary":
+            if not self._secondary_device_id:
+                return None, 0.0
+            device_id = self._secondary_device_id
+            volume = self._secondary_volume
+        else:
+            device_id = self._primary_device_id
+            volume = self._primary_volume
+        device = self._resolve_device(device_id)
+        if device is None:
+            return None, 0.0
+        return device, float(volume)
+
+    def play_test_tone(self, role: str = "primary", channel: str = "left") -> bool:
+        """Play a short beep on one selected output and channel (left/right)."""
+        role = "secondary" if str(role) == "secondary" else "primary"
+        channel = str(channel).lower()
+        if channel not in ("left", "right", "both"):
+            self.errorOccurred.emit(f"Test beep failed: invalid channel {channel}.")
+            return False
+        self.stop_test_tones()
+        label = "Output 1" if role == "primary" else "Output 2"
+        device, role_volume = self._test_tone_output(role)
+        if device is None:
+            self.errorOccurred.emit(
+                f"Test beep failed: {label} device is not selected or unavailable."
+            )
+            return False
+        chosen = choose_output_format(device)
+        if chosen is None:
+            self.errorOccurred.emit(
+                f"Test beep failed: no supported audio format for {_device_name(device)}."
+            )
+            return False
+        qformat, sample_format = chosen
+        level = float(self._master_volume) * float(role_volume) * 0.6
+        if level <= 0.001:
+            self.errorOccurred.emit(
+                f"Test beep silent: {label} Volume or Master volume is 0."
+            )
+            return False
+        if int(qformat.channelCount()) == 1 and channel in ("left", "right"):
+            channel = "both"
+        data = build_test_tone_pcm(
+            int(qformat.sampleRate()),
+            int(qformat.channelCount()),
+            sample_format,
+            channel=channel,
+            duration_ms=320,
+            level=min(0.75, level),
+        )
+        try:
+            player = _TestTonePlayer(
+                device,
+                qformat,
+                data,
+                320,
+                parent=self,
+                on_finished=self._test_tone_finished,
+            )
+        except Exception as error:
+            self.errorOccurred.emit(
+                f"Test beep failed on {_device_name(device)}: {error}"
+            )
+            return False
+        self._test_tones.append(player)
+        return True
+
+    def _test_tone_finished(self, player: _TestTonePlayer) -> None:
+        if player in self._test_tones:
+            self._test_tones.remove(player)
+
+    def stop_test_tones(self) -> None:
+        for player in list(self._test_tones):
+            try:
+                player.stop_now()
+            except Exception:
+                pass
+        self._test_tones = []
+
     def _on_devices_changed(self) -> None:
+        self.stop_test_tones()
         self._refresh_devices()
         self.outputsChanged.emit()
         if self._state != QMediaPlayer.PlaybackState.PlayingState:
@@ -699,6 +869,7 @@ class AudioEngine(QObject):
         self.playbackStateChanged.emit(self._state)
 
     def shutdown(self) -> None:
+        self.stop_test_tones()
         self._stop_outputs()
         if self._mixer is not None:
             self._mixer.close()

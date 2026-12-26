@@ -503,6 +503,48 @@ def test_main_window_has_no_page_scroll_and_fits_landscape(app, tmp_path, monkey
         app.processEvents()
 
 
+def test_audio_output_has_left_right_speaker_beep_buttons(
+    app, tmp_path, monkeypatch
+):
+    from PySide6.QtWidgets import QPushButton
+
+    window = MainWindow(library_root=tmp_path / "library")
+    calls = []
+    monkeypatch.setattr(
+        window.audio_engine,
+        "play_test_tone",
+        lambda role, channel: calls.append((role, channel)) or True,
+    )
+    names = (
+        "primaryLeftTest",
+        "primaryRightTest",
+        "secondaryLeftTest",
+        "secondaryRightTest",
+    )
+    for name in names:
+        assert window.findChild(QPushButton, name) is not None
+    window.primary_output.addItem("Test Output 1", "test1")
+    window.secondary_output.addItem("Test Output 2", "test2")
+    window.primary_output.setCurrentIndex(window.primary_output.findData("test1"))
+    window.secondary_output.setCurrentIndex(window.secondary_output.findData("test2"))
+    window._update_output_test_buttons()
+    assert window.primary_left_test.isEnabled()
+    assert window.secondary_right_test.isEnabled()
+    window.primary_left_test.click()
+    window.primary_right_test.click()
+    window.secondary_left_test.click()
+    assert calls == [
+        ("primary", "left"),
+        ("primary", "right"),
+        ("secondary", "left"),
+    ]
+    assert "Output 2" in window.output_test_status.text()
+    window.secondary_output.setCurrentIndex(window.secondary_output.findData(""))
+    assert not window.secondary_left_test.isEnabled()
+    window.close()
+    app.processEvents()
+
+
 def test_support_tab_has_one_download_button_and_three_progress_bars(app, monkeypatch):
     from rhythmokie.ui.support_tab import SupportTab
 

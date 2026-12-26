@@ -313,6 +313,57 @@ class PcmConverter:
         return np.clip(array * 127.0 + 128.0, 0, 255).astype(np.uint8).tobytes()
 
 
+def build_test_tone_pcm(
+    sample_rate: int,
+    channels: int,
+    sample_format: str,
+    *,
+    channel: str = "left",
+    frequency: float = 880.0,
+    duration_ms: int = 320,
+    level: float = 0.4,
+) -> bytes:
+    """Build a short faded sine beep for one output channel."""
+    rate = max(1, int(sample_rate))
+    channel_count = max(1, min(2, int(channels)))
+    channel = str(channel).lower()
+    if channel not in ("left", "right", "both"):
+        raise ValueError(f"Unsupported test channel: {channel}")
+    frames = max(1, int(rate * max(1, int(duration_ms)) / 1000.0))
+    times = np.arange(frames, dtype=np.float32) / np.float32(rate)
+    wave = np.sin(np.float32(2.0 * math.pi * float(frequency)) * times).astype(
+        np.float32
+    )
+    fade = min(frames // 2, max(1, int(rate * 0.010)))
+    if fade > 0:
+        ramp = np.linspace(0.0, 1.0, fade, dtype=np.float32)
+        wave[:fade] *= ramp
+        wave[-fade:] *= ramp[::-1]
+    wave *= np.float32(max(0.0, min(1.0, float(level))))
+    if channel_count == 1:
+        samples = wave[:, None]
+    else:
+        samples = np.zeros((frames, 2), dtype=np.float32)
+        if channel == "right":
+            samples[:, 1] = wave
+        elif channel == "both":
+            samples[:, 0] = wave
+            samples[:, 1] = wave
+        else:
+            samples[:, 0] = wave
+    samples = np.clip(samples, -1.0, 1.0)
+    if sample_format == "float32":
+        return samples.astype("<f4", copy=False).tobytes()
+    if sample_format == "int16":
+        return (samples * 32767.0).astype("<i2").tobytes()
+    if sample_format == "int32":
+        return (samples * 2147483647.0).astype("<i4").tobytes()
+    if sample_format == "uint8":
+        return np.clip(samples * 127.0 + 128.0, 0, 255).astype(np.uint8).tobytes()
+    raise ValueError(f"Unsupported PCM sample format for beep: {sample_format}")
+
+
+
 class TemporaryAudioWorkspace:
     """Manage decoded playback copies for non-WAV source files."""
 

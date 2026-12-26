@@ -7,6 +7,8 @@ import json
 import math
 import os
 import socket
+import struct
+import sys
 import threading
 import time
 from bisect import bisect_right
@@ -23,30 +25,132 @@ DEFAULT_STREAM_PORT = 8765
 BIND_HOST = "0.0.0.0"
 
 
-def local_ip_candidates() -> list[str]:
-    """Return likely LAN IPv4 addresses, preferring the default route address."""
-    result: list[str] = []
-    override = os.environ.get("RHYTHMOKIE_STREAM_IP", "").strip()
-    if override:
-        result.append(override)
+_TUNNEL_HINTS = (
+    "tun",
+    "tap",
+    "wg",
+    "tailscale",
+    "zerotier",
+    "zt",
+    "vpn",
+    "outline",
+    "docker",
+    "veth",
+    "br-",
+    "virbr",
+    "vmnet",
+    "utun",
+    "ppp",
+    "ipsec",
+    "nordlynx",
+    "mullvad",
+    "wireguard",
+)
+
+
+def _interface_ipv4s() -> list[tuple[str, str]]:
+    """Enumerate UP IPv4 interfaces when the OS exposes interface names."""
+    result: list[tuple[str, str]] = []
+    if sys.platform.startswith("linux"):
+        try:
+            import fcntl
+        except ImportError:
+            fcntl = None
+        if fcntl is not None:
+            try:
+                interfaces = socket.if_nameindex()
+            except OSError:
+                interfaces = []
+            for _index, name in interfaces:
+                sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                try:
+                    request = struct.pack("256s", name[:15].encode("utf-8"))
+                    flags = struct.unpack(
+                        "H", fcntl.ioctl(sock.fileno(), 0x8913, request)[16:18]
+                    )[0]
+                    if not flags & 0x1:  # IFF_UP
+                        continue
+                    address = socket.inet_ntoa(
+                        fcntl.ioctl(sock.fileno(), 0x8915, request)[20:24]
+                    )
+                except OSError:
+                    continue
+                finally:
+                    sock.close()
+                if address and not address.startswith("127."):
+                    result.append((name, address))
+    if not result:
+        try:
+            for item in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+                address = item[4][0]
+                if address and not address.startswith("127."):
+                    result.append(("", address))
+        except OSError:
+            pass
+    return result
+
+
+def _route_address() -> str:
     try:
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         try:
             sock.connect(("8.8.8.8", 80))
-            address = sock.getsockname()[0]
+            return sock.getsockname()[0]
         finally:
             sock.close()
-        if address and not address.startswith("127.") and address not in result:
-            result.append(address)
     except OSError:
-        pass
-    try:
-        for item in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
-            address = item[4][0]
-            if address and not address.startswith("127.") and address not in result:
-                result.append(address)
-    except OSError:
-        pass
+        return ""
+
+
+def _is_tunnel(name: str) -> bool:
+    lower = name.lower()
+    return any(hint in lower for hint in _TUNNEL_HINTS)
+
+
+def _candidate_score(name: str, address: str) -> tuple[int, int, int, str]:
+    tunnel = _is_tunnel(name)
+    physical = 0 if name.lower().startswith(("wl", "wifi", "en", "eth")) else 1
+    if address.startswith("192.168."):
+        network = 0
+    elif address.startswith("10."):
+        network = 2
+    elif address.startswith("172."):
+        network = 3
+    else:
+        network = 1
+    if address.startswith("169.254."):
+        network = 5
+    return (1 if tunnel else 0, physical, network, address)
+
+
+def local_ip_candidates() -> list[str]:
+    """Return LAN-reachable IPv4 addresses, preferring WiFi/Ethernet over VPN/tunnels."""
+    override = os.environ.get("RHYTHMOKIE_STREAM_IP", "").strip()
+    interfaces = _interface_ipv4s()
+    route = _route_address()
+    points = list(interfaces)
+    if route and all(address != route for _name, address in points):
+        points.append(("", route))
+    seen: set[str] = set()
+    physical: list[tuple[str, str]] = []
+    fallback: list[tuple[str, str]] = []
+    for name, address in points:
+        if not address or address in seen or address.startswith("127."):
+            continue
+        seen.add(address)
+        if _is_tunnel(name):
+            fallback.append((name, address))
+        else:
+            physical.append((name, address))
+    ordered = sorted(physical, key=lambda item: _candidate_score(*item))
+    if not ordered:
+        ordered = sorted(fallback, key=lambda item: _candidate_score(*item))
+    result = [address for _name, address in ordered]
+    if override and override not in result:
+        result.insert(0, override)
+    elif override:
+        result.remove(override)
+        result.insert(0, override)
     return result or ["127.0.0.1"]
 
 

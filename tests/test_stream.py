@@ -8,6 +8,7 @@ import pytest
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication, QLabel
 
+from rhythmokie import stream
 from rhythmokie.qr import encode as encode_qr
 from rhythmokie.stream import (
     STREAM_PROTOCOL,
@@ -276,3 +277,19 @@ def test_build_scripts_and_both_ubuntu_dockerfiles_include_stream_modules():
     assert "FROM ubuntu:26.04" in (project / ".rom_docker/Dockerfile.ubuntu26").read_text(
         encoding="utf-8"
     )
+
+
+def test_local_ip_prefers_wifi_lan_and_skips_vpn_or_docker(monkeypatch):
+    monkeypatch.delenv("RHYTHMOKIE_STREAM_IP", raising=False)
+    monkeypatch.setattr(
+        stream,
+        "_interface_ipv4s",
+        lambda: [
+            ("outline-tun1", "10.0.85.5"),
+            ("docker0", "172.17.0.1"),
+            ("wlp0s20f3", "192.168.1.6"),
+        ],
+    )
+    monkeypatch.setattr(stream, "_route_address", lambda: "10.0.85.5")
+    assert stream.local_ip_candidates() == ["192.168.1.6"]
+    assert stream.local_ip() == "192.168.1.6"
