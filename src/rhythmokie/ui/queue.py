@@ -152,6 +152,15 @@ class QueueController(QObject):
         self.changed.emit()
         return song
 
+    def clear_songs(self) -> list[dict]:
+        if self.busy or self.active_id is not None or self.active_task is not None:
+            raise RuntimeError(
+                "Wait for the current queue job to finish or cancel it before clearing playlists."
+            )
+        songs = self.library.clear()
+        self.changed.emit()
+        return songs
+
     def cancel_current(self) -> None:
         if self.active_id or self.active_task:
             self.runner.cancel()

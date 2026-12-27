@@ -34,6 +34,15 @@ Portable folder က `build/windows/Rhythmokie/` ပါ။ Build resources က
 `.rom_docker/dl/windows/` ထဲ သိမ်းထားပါတယ်။ Package versions ကို portable folder ရဲ့
 `installed-packages.txt` မှာ ကြည့်နိုင်ပါတယ်။
 
+## GitHub Actions (Windows only)
+
+[`.github/workflows/windows.yml`](../.github/workflows/windows.yml) က `windows-latest`
+runner ပေါ်မှာ Windows x86_64 portable build ကိုပဲ run ပါတယ်။ Push/PR တိုင်း၊ tag
+push တိုင်း (သို့မဟုတ် Actions tab ကနေ `Windows` → **Run workflow**) tests တွေ run ပြီး
+`Rhythmokie-Windows-x86_64.zip` နဲ့ checksum ကို artifact အဖြစ် 14 ရက်ကြာ upload
+ပါတယ်။ `.rom_docker/dl/windows` resources ကို Actions cache နဲ့ ပြန်သုံးပါတယ်။
+Workflow မှာ Linux/macOS job မရှိပါ။
+
 ZIP ကို folder တစ်ခုထဲ အပြည့်ဖြည်ပြီး `Rhythmokie/Rhythmokie.exe` ကို ဖွင့်ပါ။
 `_internal` folder ကို executable ဘေးမှာထားပါ။
 

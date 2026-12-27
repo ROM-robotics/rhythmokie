@@ -10,8 +10,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-import soundfile as sf
-
 from rhythmokie.engine.model_ids import (
     DEFAULT_DEVICE,
     DEFAULT_MODEL,
@@ -185,6 +183,34 @@ class Library:
                 resolved.unlink(missing_ok=True)
         return song
 
+    def clear(self) -> list[dict]:
+        """Remove every song record and its folder under ``songs/``."""
+        songs = self.songs()
+        if not songs:
+            return []
+        with self.connect() as db:
+            db.execute("DELETE FROM songs")
+        try:
+            songs_root = (self.root / "songs").resolve()
+        except OSError:
+            songs_root = None
+        for song in songs:
+            folder = self.song_directory(song)
+            try:
+                resolved = folder.resolve()
+            except OSError:
+                continue
+            if (
+                songs_root is not None
+                and resolved != songs_root
+                and resolved.is_relative_to(songs_root)
+            ):
+                if resolved.is_dir():
+                    shutil.rmtree(resolved, ignore_errors=True)
+                elif resolved.exists():
+                    resolved.unlink(missing_ok=True)
+        return songs
+
     def path(self, relative: str) -> Path:
         if not relative:
             raise ValueError("This song has no saved audio yet.")
@@ -252,6 +278,21 @@ class Library:
 
     def backup(self, destination: Path) -> Path:
         return self.export_backup(destination)
+
+    def export_playlist(
+        self,
+        destination: Path,
+        song_ids: list[str] | None = None,
+        playlist_name: str | None = None,
+    ) -> Path:
+        from rhythmokie.share import export_playlist_pack
+
+        return export_playlist_pack(
+            self,
+            destination,
+            song_ids=song_ids,
+            playlist_name=playlist_name,
+        )
 
     def restore_backup(self, archive: Path) -> list[str]:
         from rhythmokie.backup import restore_backup
@@ -327,6 +368,8 @@ class Library:
             ):
                 raise ValueError("Saved chord data is invalid. Retry this song.")
             previous_end = chord["end"]
+        import soundfile as sf
+
         try:
             info = sf.info(audio)
             if info.frames <= 0:

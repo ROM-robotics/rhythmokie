@@ -62,6 +62,8 @@ done
     --hidden-import rhythmokie.ui.stream_tab \
     --hidden-import rhythmokie.ui.about_tab \
     --hidden-import rhythmokie.ui.support_tab \
+    --hidden-import rhythmokie.share \
+    --hidden-import rhythmokie.ui.share_tab \
     --hidden-import uvr6.cli \
     --exclude-module torch \
     --exclude-module torchaudio \
@@ -77,6 +79,7 @@ done
     --add-data "$source_root/src/rhythmokie/resources/uvr_models.json:rhythmokie/resources" \
     --add-data "$source_root/src/rhythmokie/resources/gpu_support.json:rhythmokie/resources" \
     --add-data "$source_root/src/rhythmokie/resources/spleeter_models.json:rhythmokie/resources" \
+    --add-data "$source_root/src/rhythmokie/resources/rhythmokie.png:rhythmokie/resources" \
     --add-data "$image_assets/models/spleeter:rhythmokie/resources/models/spleeter" \
     "${collector_args[@]}" "$work_directory/source/src/rhythmokie/__main__.py"
 
@@ -102,7 +105,9 @@ if [[ "$build_mode" == portable ]]; then
 fi
 
 appdir="$build_root/Rhythmokie.AppDir"
-mkdir -p "$appdir/usr/bin" "$appdir/usr/share/applications" "$appdir/usr/share/icons/hicolor/scalable/apps"
+mkdir -p "$appdir/usr/bin" "$appdir/usr/share/applications" \
+    "$appdir/usr/share/icons/hicolor/scalable/apps" \
+    "$appdir/usr/share/icons/hicolor/256x256/apps"
 # Replace the generated application bundle on a rebuild, keeping mounted artifacts cached.
 if [[ -d "$appdir/usr/bin/rhythmokie" ]]; then
     rm -rf -- "$appdir/usr/bin/rhythmokie"
@@ -114,8 +119,9 @@ install -m 644 "$source_root/.rom_docker/rhythmokie.desktop" "$appdir/usr/share/
 install -m 644 "$source_root/.rom_docker/rhythmokie.svg" "$appdir/rhythmokie.svg"
 install -m 644 "$source_root/.rom_docker/rhythmokie.svg" \
     "$appdir/usr/share/icons/hicolor/scalable/apps/"
-"$build_python" "$source_root/.rom_docker/make_icon.py" \
-    "$source_root/.rom_docker/rhythmokie.svg" "$appdir/rhythmokie.png"
+install -m 644 "$source_root/.rom_docker/rhythmokie.png" "$appdir/rhythmokie.png"
+install -m 644 "$source_root/.rom_docker/rhythmokie.png" \
+    "$appdir/usr/share/icons/hicolor/256x256/apps/rhythmokie.png"
 ln -sfn rhythmokie.png "$appdir/.DirIcon"
 
 appimage_name="Rhythmokie-${target_os_slug}-x86_64.AppImage"

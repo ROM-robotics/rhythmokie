@@ -50,6 +50,7 @@ from rhythmokie.ui.audio_engine import AudioEngine
 from rhythmokie.ui.equalizer import EqualizerWidget
 from rhythmokie.ui.jobs import JobRunner
 from rhythmokie.ui.library_panel import LibraryPanel
+from rhythmokie.ui.share_tab import ShareTab
 from rhythmokie.ui.song_sheet import SongSheetWindow
 from rhythmokie.ui.stem_controls import StemControls
 from rhythmokie.ui.stream_tab import StreamTab
@@ -504,6 +505,15 @@ class MainWindow(QMainWindow):
         playback_layout.addWidget(self.stem_panel)
         self.stream_tab = StreamTab(self)
         self.source_tabs.addTab(self.stream_tab, "WiFi Stream")
+        self.share_tab = ShareTab(
+            library_provider=self._share_library,
+            library_changed=self._share_library_changed,
+            parent=self,
+        )
+        self.source_tabs.addTab(self.share_tab, "Share")
+        library_controller = getattr(self.library_panel, "controller", None)
+        if library_controller is not None:
+            library_controller.changed.connect(self.share_tab.refresh_songs)
         self.support_tab = SupportTab(self)
         self.support_tab.gpu_ready_changed.connect(self._refresh_gpu_support)
         self.source_tabs.addTab(self.support_tab, "Support")
@@ -529,6 +539,15 @@ class MainWindow(QMainWindow):
             self._playback_layout = None
         self.playback_panel.hide()
 
+    def _share_library(self):
+        controller = getattr(getattr(self, "library_panel", None), "controller", None)
+        return controller.library if controller is not None else None
+
+    def _share_library_changed(self) -> None:
+        controller = getattr(getattr(self, "library_panel", None), "controller", None)
+        if controller is not None:
+            controller.changed.emit()
+
     def _on_source_tab_changed(self, index: int) -> None:
         if index == 0:
             self._mount_playback_panel(self.library_page_layout)
@@ -536,6 +555,8 @@ class MainWindow(QMainWindow):
             self._mount_playback_panel(self.local_page_layout)
         else:
             self._unmount_playback_panel()
+        if hasattr(self, "share_tab") and self.source_tabs.widget(index) is self.share_tab:
+            self.share_tab.refresh_songs()
         self._update_song_controls()
 
     def _relayout_about(self) -> None:
@@ -1423,4 +1444,6 @@ class MainWindow(QMainWindow):
             self.audio_engine.shutdown()
             if hasattr(self, "stream_tab"):
                 self.stream_tab.shutdown()
+            if hasattr(self, "share_tab"):
+                self.share_tab.shutdown()
             event.accept()

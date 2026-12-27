@@ -43,17 +43,22 @@ def _relative_to_root(path: Path, root: Path) -> str:
 
 def _zipname(destination: Path) -> Path:
     destination = Path(destination).expanduser()
-    if destination.suffix.lower() != ".zip":
+    if destination.suffix.lower() not in (".zip", ".rkpack"):
         destination = destination.with_name(destination.name + ".zip")
     return destination
 
 
-def export_backup(target, destination: Path) -> Path:
-    """Write all library songs (audio, lyrics, chords, AI outputs) to a ZIP."""
-    library = _library(target)
+def write_archive(
+    library: Library,
+    destination: Path,
+    songs: list[dict],
+    *,
+    extra_manifest: dict | None = None,
+    compression: int = zipfile.ZIP_DEFLATED,
+) -> Path:
+    """Write the given library songs to a backup-compatible ZIP archive."""
     destination = _zipname(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    songs = library.songs()
     entries: list[dict] = []
     files_to_add: dict[str, Path] = {}
     for song in songs:
@@ -88,13 +93,15 @@ def export_backup(target, destination: Path) -> Path:
         "created_at": datetime.now(timezone.utc).isoformat(),
         "songs": entries,
     }
+    if extra_manifest:
+        manifest.update(extra_manifest)
     handle, temporary_name = tempfile.mkstemp(
         prefix=".rhythmokie-backup-", suffix=".zip", dir=destination.parent
     )
     os.close(handle)
     temporary = Path(temporary_name)
     try:
-        with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        with zipfile.ZipFile(temporary, "w", compression=compression) as archive:
             archive.writestr(
                 MANIFEST_NAME,
                 json.dumps(manifest, ensure_ascii=False, indent=2),
@@ -106,6 +113,12 @@ def export_backup(target, destination: Path) -> Path:
         temporary.unlink(missing_ok=True)
         raise
     return destination
+
+
+def export_backup(target, destination: Path) -> Path:
+    """Write all library songs (audio, lyrics, chords, AI outputs) to a ZIP."""
+    library = _library(target)
+    return write_archive(library, destination, library.songs())
 
 
 def _safe_member(name: str) -> PurePosixPath:
@@ -296,4 +309,5 @@ __all__ = [
     "BACKUP_VERSION",
     "export_backup",
     "restore_backup",
+    "write_archive",
 ]

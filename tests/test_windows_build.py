@@ -80,6 +80,22 @@ def test_bundled_model_weights_are_allowed_but_unrelated_models_are_rejected(tmp
         windows.publish_zip(bundle, tmp_path)
 
 
+def test_github_workflow_builds_windows_only_and_uploads_portable_artifact():
+    workflows = sorted((PROJECT / ".github/workflows").glob("*.yml"))
+    workflows += sorted((PROJECT / ".github/workflows").glob("*.yaml"))
+    assert [path.name for path in workflows] == ["windows.yml"]
+    workflow = workflows[0].read_text(encoding="utf-8")
+    assert "runs-on: windows-latest" in workflow
+    assert "ubuntu-" not in workflow
+    assert "macos-" not in workflow
+    assert "scripts/build_windows.py" in workflow
+    assert "actions/upload-artifact@" in workflow
+    assert "Rhythmokie-Windows-x86_64.zip" in workflow
+    assert "workflow_dispatch" in workflow
+    assert "tags:" in workflow
+    assert '"**"' in workflow
+
+
 def test_prepare_spleeter_models_runs_verified_asset_helper(tmp_path, monkeypatch):
     calls = []
 

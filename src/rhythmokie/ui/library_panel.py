@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
+    QStyle,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -104,6 +105,17 @@ class LibraryPanel(QWidget):
         self.restore_button.setToolTip("Restore songs from a Rhythmokie ZIP backup file")
         self.restore_button.clicked.connect(self._restore)
         path_row.addWidget(self.restore_button)
+        self.clear_playlists_button = QPushButton("Clear playlists")
+        self.clear_playlists_button.setObjectName("clearPlaylistsButton")
+        self.clear_playlists_button.setIcon(
+            self.style().standardIcon(QStyle.StandardPixmap.SP_TrashIcon)
+        )
+        self.clear_playlists_button.setToolTip(
+            "Remove all songs from the YouTube queue & library"
+        )
+        self.clear_playlists_button.setAccessibleName("Clear playlists")
+        self.clear_playlists_button.clicked.connect(self._clear_playlists)
+        path_row.addWidget(self.clear_playlists_button)
         layout.addLayout(path_row)
         content = QBoxLayout(QBoxLayout.Direction.LeftToRight)
         content.setSpacing(10)
@@ -190,6 +202,7 @@ class LibraryPanel(QWidget):
             self.skip_button,
             self.backup_button,
             self.restore_button,
+            self.clear_playlists_button,
         ):
             button.setMinimumHeight(30)
 
@@ -253,6 +266,7 @@ class LibraryPanel(QWidget):
             self.open_folder,
             self.backup_button,
             self.restore_button,
+            self.clear_playlists_button,
         ):
             button.setEnabled(available)
 
@@ -291,6 +305,9 @@ class LibraryPanel(QWidget):
         idle = not self.controller.busy and not self._external_busy
         self.backup_button.setEnabled(self._available and idle)
         self.restore_button.setEnabled(self._available and idle)
+        self.clear_playlists_button.setEnabled(
+            self._available and idle and bool(self.rows)
+        )
         self.browse.setEnabled(not self.controller.busy)
         self.start_button.setEnabled(
             not self._external_busy
@@ -415,6 +432,37 @@ class LibraryPanel(QWidget):
             self.progress.emit(f"Cannot remove song: {error}")
             return False
         self.progress.emit(f"Removed from queue: {song['title']}")
+        self.refresh()
+        return True
+
+    def _clear_playlists(self) -> bool:
+        if self.controller is None or not self.rows:
+            self.progress.emit("No songs to clear from the YouTube queue & library.")
+            return False
+        if self.controller.busy or self._external_busy:
+            self.progress.emit(
+                "Wait for the current queue job to finish or cancel it before clearing playlists."
+            )
+            return False
+        count = len(self.rows)
+        answer = QMessageBox.question(
+            self,
+            "Clear playlists",
+            f"Remove all {count} song(s) from the YouTube queue & library?\n\n"
+            "This also deletes their audio, stems, lyrics and chords from this library.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return False
+        try:
+            removed = self.controller.clear_songs()
+        except (RuntimeError, ValueError, sqlite3.Error, OSError) as error:
+            self.progress.emit(f"Cannot clear playlists: {error}")
+            return False
+        self.progress.emit(
+            f"Cleared {len(removed)} song(s) from the YouTube queue & library."
+        )
         self.refresh()
         return True
 

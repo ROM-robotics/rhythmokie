@@ -19,7 +19,7 @@ def main() -> int:
         print(f"Rhythmokie {__version__}")
         return 0
 
-    from PySide6.QtGui import QFontDatabase
+    from PySide6.QtGui import QFontDatabase, QIcon
     from PySide6.QtWidgets import QApplication
 
     from rhythmokie import __file__ as package_file
@@ -29,6 +29,9 @@ def main() -> int:
     app = QApplication(sys.argv)
     app.setOrganizationName("Rhythmokie")
     app.setApplicationName("Rhythmokie")
+    icon = Path(package_file).parent / "resources" / "rhythmokie.png"
+    if icon.is_file():
+        app.setWindowIcon(QIcon(str(icon)))
     apply_theme(app)
     fonts = Path(package_file).parent / "resources" / "fonts"
     for font in fonts.glob("*.ttf"):

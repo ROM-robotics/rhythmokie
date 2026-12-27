@@ -223,6 +223,12 @@ def build(source: Path, output: Path, cache: Path) -> Path:
             staging / "rhythmokie",
             ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
         )
+        icon = source / ".rom_docker" / "rhythmokie.ico"
+        runtime_icon = source / "src/rhythmokie/resources/rhythmokie.png"
+        if not icon.is_file():
+            raise RuntimeError(f"Missing Windows application icon: {icon}")
+        if not runtime_icon.is_file():
+            raise RuntimeError(f"Missing runtime application icon: {runtime_icon}")
         args = [
             sys.executable,
             "-m",
@@ -235,6 +241,8 @@ def build(source: Path, output: Path, cache: Path) -> Path:
             "--console",
             "--hide-console",
             "hide-early",
+            "--icon",
+            str(icon),
             "--distpath",
             str(output / "windows"),
             "--workpath",
@@ -255,6 +263,10 @@ def build(source: Path, output: Path, cache: Path) -> Path:
             "rhythmokie.ui.stream_tab",
             "--hidden-import",
             "rhythmokie.ui.about_tab",
+            "--hidden-import",
+            "rhythmokie.share",
+            "--hidden-import",
+            "rhythmokie.ui.share_tab",
         ]
         for name in ("ffmpeg.exe", "ffprobe.exe"):
             args += ["--add-binary", f"{resources / 'bin' / name}{os.pathsep}."]
@@ -285,6 +297,7 @@ def build(source: Path, output: Path, cache: Path) -> Path:
                 source / "src/rhythmokie/resources/spleeter_models.json",
                 "rhythmokie/resources",
             ),
+            (runtime_icon, "rhythmokie/resources"),
             (uvr_models, "rhythmokie/resources/models/uvr"),
             (spleeter_models, "rhythmokie/resources/models/spleeter"),
         ):

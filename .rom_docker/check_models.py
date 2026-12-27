@@ -40,6 +40,8 @@ def check(source: Path, models: Path) -> None:
         "rhythmokie.qr",
         "rhythmokie.ui.stream_tab",
         "rhythmokie.ui.about_tab",
+        "rhythmokie.share",
+        "rhythmokie.ui.share_tab",
     ):
         importlib.import_module(name)
     import torch

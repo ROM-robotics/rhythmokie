@@ -1,0 +1,81 @@
+name: Windows
+
+on:
+  push:
+    branches:
+      - "**"
+    tags:
+      - "**"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows x86_64 portable build
+    runs-on: windows-latest
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONUTF8: "1"
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11 x64
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          architecture: x64
+          cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            .rom_docker/requirements-build.txt
+
+      - name: Install build and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r .rom_docker/requirements-build.txt
+          python -m pip install torch==2.9.1 torchaudio==2.9.1 --index-url https://download.pytorch.org/whl/cu128
+          python -m pip install -e ".[separation,dev]"
+          python -m pip cache purge
+
+      - name: Run tests
+        run: python -m pytest -q --ignore=tests/test_build_artifacts.py
+
+      - name: Cache Windows build resources
+        uses: actions/cache@v4
+        with:
+          path: .rom_docker/dl/windows
+          key: windows-resources-${{ runner.os }}-${{ hashFiles('scripts/build_windows.py', '.rom_docker/prepare_uvr_assets.py', '.rom_docker/prepare_spleeter_assets.py', 'src/rhythmokie/resources/uvr_models.json', 'src/rhythmokie/resources/spleeter_models.json') }}
+          restore-keys: |
+            windows-resources-${{ runner.os }}-
+
+      - name: Build Windows portable ZIP
+        run: python scripts/build_windows.py --source . --output build --cache .rom_docker/dl/windows
+
+      - name: Verify Windows artifacts
+        run: |
+          Get-Item build/Rhythmokie-Windows-x86_64.zip | Format-List Name, Length
+          Get-Content build/Rhythmokie-Windows-x86_64.zip.sha256
+
+      - name: Upload Windows portable ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Rhythmokie-Windows-x86_64
+          path: |
+            build/Rhythmokie-Windows-x86_64.zip
+            build/Rhythmokie-Windows-x86_64.zip.sha256
+          if-no-files-found: error
+          retention-days: 14

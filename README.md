@@ -16,6 +16,14 @@ Container image ကို [`docker build` guide](readme/01_how_to_build_docker_i
 Windows အတွက် [Windows portable build guide](readme/06_windows_build.md) ရှိပါတယ်။
 Lyrics/chords user data ကို image ထဲမထည့်ဘဲ user စက်မှာပဲ သိမ်းပါတယ်။
 
+Desktop က **Share** tab နဲ့ ready songs ရဲ့ audio/lyrics/chords/practice files ကို
+`.rkpack` playlist အဖြစ် export လုပ်ပြီး တူညီတဲ့ WiFi ပေါ်က Rhythmokie device တွေဆီ
+**RKSHARE/1** custom protocol နဲ့ ပို့နိုင်ပါတယ်။ iPad အတွက် model-free player SwiftUI
+app ကို [`apple/`](apple/README.md) မှာ ထည့်ထားပြီး iPad ပေါ်မှာ separation model
+မလိုဘဲ လက်ခံရရှိတဲ့ playlist pack ကို ဖွင့်နိုင်ပါတယ်။ လုပ်ငန်းစဉ်/TestFlight
+အကြောင်းကို [iPad player + desktop Share plan](readme/11_ios_ipad_standalone_plan.md)
+မှာ ကြည့်ပါ။
+
 ## Ubuntu setup (Python 3.11–3.12)
 
 FFmpeg လိုပါတယ်။ မရှိရင် အရင် install လုပ်ပါ။
@@ -132,6 +140,32 @@ YouTube download/vocal separation တွေကို queue တစ်ခုတည
   အသေးစိတ်ကို [Android client guide](readme/08_android_client_app.md) နဲ့
   [android_client_app/README.md](android_client_app/README.md) မှာ ကြည့်ပါ။
 
+## Share tab (WiFi playlist pack + RKSHARE/1)
+
+- **Share** tab က ready songs တွေကို playlist pack (`.rkpack`) အဖြစ် export လုပ်ပြီး
+  တူညီတဲ့ WiFi/LAN ပေါ်က တခြား Rhythmokie device (iPad player သို့မဟုတ် desktop)
+  တွေဆီ ပို့ပါတယ်။ Pack ထဲမှာ audio files၊ pre-rendered Vocal/Rhythm tracks၊ stems၊
+  lyrics/chords/practice files တွေ ပါဝင်ပြီး desktop backup (`manifest.json`,
+  `format: rhythmokie-backup`, `version: 1`) နဲ့လည်း compatible ဖြစ်ပါတယ်။
+  ထပ်ဆောင်း `player` (`format: rhythmokie-playlist`) section က model-free iPad
+  player အတွက် tracks/stems/lyrics/chords ကို ဖော်ပြပါတယ်။
+- Pack ကို `ZIP_STORED` နဲ့ ရေးထားလို့ LAN ပေါ်မှာ အမြန်ပို့နိုင်ပြီး iPad က
+  external ZIP library မလိုဘဲ ဖတ်နိုင်ပါတယ်။
+- **RKSHARE/1 protocol** — UDP broadcast discovery port **47831** (default) နဲ့
+  TCP transfer port **47830** (default) ကို သုံးပါတယ်။ Connection က
+  `RHYTHMOKIE-SHARE/1\n` magic နဲ့ စပြီး 4-byte big-endian length + 1-byte type
+  frames (JSON/binary/end) နဲ့ offer → accept → streamed chunks → size + SHA-256
+  verify → result JSON အစဉ်အတိုင်း ပို့ပါတယ်။
+- Tab ထဲမှာ receiver ON/OFF၊ device/IP/port/protocol status၊ ready songs list၊
+  `Scan WiFi` device discovery၊ `Export pack…`၊ `Send to device` နဲ့ disk ကနေ
+  `.rkpack`/ZIP `Import` လုပ်နိုင်ပါတယ်။ လက်ခံရရှိတဲ့ pack ကို desktop library ထဲ
+  `restore_backup` နဲ့ ပြန်ထည့်ပေးလို့ stems/lyrics/chords features တွေ
+  separation model ပြန် run စရာမလိုဘဲ ပြန်ရပါတယ်။
+- Computer/device တွေက တူညီတဲ့ WiFi/LAN ပေါ်မှာ ရှိရပါမယ်။ Firewall ရှိရင် default
+  port **47830 TCP** နဲ့ **47831 UDP** (သို့မဟုတ် ပြောင်းထားတဲ့ port) ကို local
+  network အတွက် ဖွင့်ပေးပါ။ Port ကို busy ဖြစ်ရင် fallback ephemeral port ကို
+  သုံးပြီး discovery reply ထဲမှာ တကယ့် port ကို ပြန်ပေးပါတယ်။
+
 ## Support tab နဲ့ GPU Support Pack
 
 - **Support** tab က လက်ရှိ OS အတွက် GPU Support Pack ကို download/checksum verify/install
@@ -168,8 +202,8 @@ YouTube download/vocal separation တွေကို queue တစ်ခုတည
   စီစဉ်ထားပါတယ်။ အသေးစိတ်ကို
   [Audio output & mixer plan](readme/09_audio_output_and_mixer_plan.md) မှာ ကြည့်ပါ။
 - **YouTube queue & library** နဲ့ **Local audio tools** tab များထဲမှာ playback · lyrics ·
-  practice controls များ ပါဝင်ပြီး **Audio Output**, **WiFi Stream**, **Support**, **About**
-  tab များမှာ သက်ဆိုင်ရာ content ကိုသာ ပြထားပါတယ်။
+  practice controls များ ပါဝင်ပြီး **Audio Output**, **WiFi Stream**, **Share**, **Support**,
+  **About** tab များမှာ သက်ဆိုင်ရာ content ကိုသာ ပြထားပါတယ်။
 - **Vocal: On / Off** နဲ့ **Rhythm: On / Off** က older two-role practice mode တွေကို
   ထိန်းချုပ်ပါတယ်။ AI stem split သီချင်းအတွက် stem ခလုတ်တွေကို သုံးပါ။
 - **Sing selected** — သီချင်းတစ်ပုဒ်လုံးရဲ့ chord နဲ့ lyrics ကို window အသစ်မှာ ကြည့်ဆိုပါ။
@@ -309,6 +343,8 @@ src/rhythmokie/
   ui/support_tab.py    One-button GPU Support Pack download and progress
   ui/audio_engine.py   Shared PCM engine + dual QAudioSink output fan-out
   ui/stream_tab.py     WiFi stream toggle, IP/port/protocol details and QR
+  share.py             Playlist pack export and RKSHARE/1 LAN protocol
+  ui/share_tab.py      WiFi playlist send/receive/import tab
   ui/about_tab.py      Creator, CPU/GPU model and streaming summary
   ui/theme.py          Shared color profile 2, palette, controls and dialogs
 ```

@@ -409,6 +409,7 @@ def test_wifi_stream_and_about_tabs(app, tmp_path, save_ready, monkeypatch):
             "Local audio tools",
             "Audio Output",
             "WiFi Stream",
+            "Share",
             "Support",
             "About",
         ]
@@ -417,16 +418,13 @@ def test_wifi_stream_and_about_tabs(app, tmp_path, save_ready, monkeypatch):
         window.source_tabs.setCurrentIndex(1)
         assert not window.playback_panel.isHidden()
         assert window.playback_panel.parent() is window.local_page
-        window.source_tabs.setCurrentIndex(2)
-        assert window.playback_panel.isHidden()
-        window.source_tabs.setCurrentIndex(3)
-        assert window.playback_panel.isHidden()
-        window.source_tabs.setCurrentIndex(4)
-        assert window.playback_panel.isHidden()
-        window.source_tabs.setCurrentIndex(5)
-        assert window.playback_panel.isHidden()
+        for index in range(2, len(titles)):
+            window.source_tabs.setCurrentIndex(index)
+            assert window.playback_panel.isHidden()
         window.source_tabs.setCurrentIndex(0)
         assert not window.playback_panel.isHidden()
+        assert window.share_tab.protocol_value.text().startswith("RKSHARE/1")
+        assert window.share_tab.service is not None and window.share_tab.service.running
         tab = window.stream_tab
         assert tab.enabled.isChecked()
         assert tab.server is not None and tab.server.running

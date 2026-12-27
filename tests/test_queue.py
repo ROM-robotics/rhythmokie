@@ -102,6 +102,21 @@ def test_local_job_blocks_queue_start(controller):
     assert not queue.busy and queue.runner.starts == []
 
 
+def test_clear_songs_is_rejected_while_busy_and_emits_changed(controller):
+    app, queue = controller
+    changes = []
+    queue.changed.connect(lambda: changes.append(True))
+    queue.start()
+    with pytest.raises(RuntimeError, match="Wait for the current queue job"):
+        queue.clear_songs()
+    queue.running = False
+    queue.cancel_current()
+    app.processEvents()
+    assert queue.clear_songs() and queue.library.songs() == []
+    assert changes
+    assert queue.clear_songs() == []
+
+
 def test_retry_can_change_unavailable_device(controller):
     app, queue = controller
     queue.library.update("aaaaaaaaaaa", status="failed", device="cuda")

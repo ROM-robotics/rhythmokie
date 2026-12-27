@@ -168,3 +168,20 @@ def test_remove_deletes_song_row_and_library_folder(tmp_path, save_ready):
     assert not folder.exists()
     with pytest.raises(ValueError, match="no longer"):
         library.get("aaaaaaaaaaa")
+
+
+def test_clear_deletes_every_song_and_folder(tmp_path, save_ready):
+    root = tmp_path / "library"
+    library = Library(root)
+    library.enqueue(f"{URL}\nhttps://youtu.be/bbbbbbbbbbb")
+    first = save_ready(library, "aaaaaaaaaaa", "First")
+    second = save_ready(library, "bbbbbbbbbbb", "Second")
+    sentinel = root / "keep-me.txt"
+    sentinel.write_text("unrelated", encoding="utf-8")
+    removed = library.clear()
+    assert sorted(song["id"] for song in removed) == ["aaaaaaaaaaa", "bbbbbbbbbbb"]
+    assert library.songs() == []
+    assert not Path(first["folder"]).exists()
+    assert not Path(second["folder"]).exists()
+    assert sentinel.read_text(encoding="utf-8") == "unrelated"
+    assert library.clear() == []

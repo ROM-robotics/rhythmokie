@@ -1,81 +1,98 @@
-# iOS/iPad app တည်ဆောက်နည်း
+# iPad player app တည်ဆောက်နည်း (SwiftUI, model-free)
 
 ## လက်ရှိအခြေအနေ
 
-ဒီ repository မှာ iOS/iPad app target သို့မဟုတ် Xcode project မရှိသေးပါ။ လက်ရှိ app က
-Python/PySide6 desktop app ဖြစ်ပြီး Linux AppImage နဲ့ Windows portable build ကိုပဲ
-ထောက်ပံ့ပါတယ်။ ဒါကြောင့် လက်ရှိ source ကနေ `.ipa` ကို တိုက်ရိုက် build လုပ်နိုင်မှာ
-မဟုတ်ပါ။ Linux Docker သို့မဟုတ် Windows build script တွေကို iOS/iPad အတွက်
-မသုံးပါနဲ့။
+Rhythmokie ရဲ့ iPad app ကို [`apple/`](../apple/README.md) မှာ Xcode project
+(`apple/RhythmokiePad.xcodeproj`) အနေနဲ့ ထည့်ထားပြီးပါပြီ။ အဲဒါက **model-free
+player** ဖြစ်ပါတယ် — iPad ပေါ်မှာ separation model (Spleeter/ONNX)၊ YouTube
+downloader၊ FFmpeg သို့မဟုတ် Python runtime မရှိပါ။
 
-iPad client app ကို နောက်မှ ထည့်မယ်ဆိုရင် server app ရဲ့ IP/port ကို ချိတ်ဆက်ပြီး
-lyrics/chords နဲ့ animated playing window ကို ပြဖို့ လိုအပ်ပါတယ်။ AI separation နဲ့
-user data တွေက desktop/server စက်ပေါ်မှာပဲ ဆက်ရှိသင့်ပါတယ်။
+- Separation/analysis/models တွေကို desktop (Windows/Linux) app မှာပဲ run ပါတယ်
+- Desktop ရဲ့ **Share** tab က ready songs ရဲ့ audio/tracks/stems/lyrics/chords/practice
+  files တွေကို `.rkpack` playlist pack အဖြစ် export လုပ်ပြီး တူညီတဲ့ WiFi ပေါ်က
+  iPad ဆီ **RKSHARE/1** protocol နဲ့ ပို့ပါတယ်
+- iPad က pack ကို လက်ခံပြီး **Playlists** ထဲ install လုပ်ကာ pre-rendered
+  tracks/stems/lyrics/chords တွေကို **Player** မှာ ဖွင့်ပါတယ်
+- iPad tabs — **Playlists**, **Player**, **Share**, **Settings**
+- Deployment target — **iPadOS 17.0**, iPad only (`TARGETED_DEVICE_FAMILY = 2`)
 
-## လိုအပ်မယ့် ပတ်ဝန်းကျင်
+Linux Docker/Windows build scripts တွေက desktop app အတွက်သာ ဖြစ်ပြီး iPad app ကို
+macOS/Xcode ပေါ်မှာပဲ build/sign/archive လုပ်နိုင်ပါတယ်။
 
-iOS/iPad build ကို macOS စက်ပေါ်မှာပဲ လုပ်ရပါမယ်။
+## လိုအပ်တဲ့ ပတ်ဝန်းကျင်
 
-- macOS 15 သို့မဟုတ် အသစ်
-- Xcode နဲ့ command line tools (`xcode-select --install`)
-- Apple Developer account နဲ့ signing team/provisioning profile
-- iPadOS deployment target ကို project ရဲ့ minimum version နဲ့ ချိန်ညှိပါ
-- Qt-based client ဖြစ်ရင် iOS kit ပါတဲ့ Qt SDK ကို macOS ပေါ်မှာ install ပါ
+- macOS + Xcode (iOS 17 SDK ပါရမယ်; Xcode 15/16+)
+- Apple Developer Program account (signing/TestFlight အတွက်)
+- iPadOS 17.0+ device — iPad Pro 12.9" 2nd gen (A10X, 4 GB) နဲ့ iPad Pro 11" M4
+  နှစ်လုံးလုံး run နိုင်ပါတယ်
+- Desktop app နဲ့ တူညီတဲ့ WiFi/LAN (RKSHARE/1 အတွက် TCP **47830**၊ UDP discovery
+  **47831**)
 
-## ထည့်ထားရမယ့် နေရာများ
-
-နောက် iOS/iPad target ထည့်တဲ့အခါ repository root မှာ—
-
-- `ios_build/` — Xcode project/workspace၊ scripts နဲ့ download/cache files
-- `build/ios/` — archive နဲ့ `.ipa` output
-- `scripts/` — native build ကို run ပေးမယ့် helper script (ရှိရင်)
-
-ဆိုပြီး ထားပါ။ Build outputs နဲ့ signing secrets တွေကို repository ထဲ commit မလုပ်ပါနဲ့။
-
-## Build လုပ်မယ့် အစဉ်အလာ
-
-Xcode project/scheme ကို ထည့်ပြီးနောက် repository root မှာ အောက်ပါအတိုင်း archive
-လုပ်နိုင်ပါတယ်။ Project အမည်နဲ့ scheme ကို အမှန်တကယ်ရှိတဲ့ target အတိုင်း ပြောင်းပါ။
+## Xcode နဲ့ build/run/test
 
 ```bash
-cd ~/Desktop/Git/rhythmokie
-xcodebuild -version
-xcodebuild -project ios_build/Rhythmokie.xcodeproj \
-  -scheme Rhythmokie \
+cd apple
+open RhythmokiePad.xcodeproj
+```
+
+1. `RhythmokiePad` target → Signing & Capabilities → **Team** ရွေးပါ
+2. လိုအပ်ရင် `PRODUCT_BUNDLE_IDENTIFIER` ကို ပြောင်းပါ
+   (default: `com.romrobotics.rhythmokie.pad`)
+3. Destination မှာ သင့် iPad ကိုရွေးပြီး Run ပါ
+4. Tests အတွက် Product → Test (`Cmd+U`)
+5. ပထမဆုံး run ရင် iPad က **Local Network** permission မေးပါလိမ့်မယ် —
+   WiFi ကနေ playlist လက်ခံဖို့ Allow လုပ်ပါ
+
+Command-line build နမူနာ (simulator သို့မဟုတ် signing ပြီးသား device အတွက်):
+
+```bash
+xcodebuild -project RhythmokiePad.xcodeproj \
+  -scheme RhythmokiePad \
+  -configuration Debug \
+  -destination 'generic/platform=iOS Simulator' \
+  build
+```
+
+## Archive နဲ့ TestFlight upload
+
+```bash
+cd apple
+xcodebuild -project RhythmokiePad.xcodeproj \
+  -scheme RhythmokiePad \
   -configuration Release \
-  -sdk iphoneos \
   -destination 'generic/platform=iOS' \
-  -archivePath build/ios/Rhythmokie.xcarchive \
+  -archivePath build/RhythmokiePad.xcarchive \
   archive
 ```
 
-Archive ပြီးရင် ExportOptions.plist နဲ့ `.ipa` ထုတ်ပါ။
+Archive ပြီးရင် Xcode Organizer → Distribute App → **App Store Connect** → Upload
+လုပ်ပါ (သို့မဟုတ် `xcodebuild -exportArchive` ကို ExportOptions.plist နဲ့ သုံးပါ)။
+`Info.plist` မှာ `ITSAppUsesNonExemptEncryption = false` နဲ့
+`NSLocalNetworkUsageDescription` ပါပြီးသားဖြစ်ပါတယ်။ TestFlight build တွေက
+**90 days** သက်တမ်းရှိပါတယ်။
 
-```bash
-cd ~/Desktop/Git/rhythmokie
-xcodebuild -exportArchive \
-  -archivePath build/ios/Rhythmokie.xcarchive \
-  -exportOptionsPlist ios_build/ExportOptions.plist \
-  -exportPath build/ios/ipa
-```
+## စမ်းသပ်ရန် checklist
 
-Output က `build/ios/ipa/*.ipa` ဖြစ်ပါတယ်။ Signing မလုပ်ထားရင် simulator build နဲ့
-UI/connection ကိုပဲ စမ်းနိုင်ပြီး စစ်မှန်တဲ့ iPad စက်ပေါ်တင်ဖို့ Apple Developer
-signing လိုပါတယ်။
+- Desktop app မှာ သီချင်းတွေကို prepare/separate လုပ်ပါ
+- Desktop **Share** tab နဲ့ iPad **Share** tab နှစ်ခုလုံး WiFi receiver ON ထားပါ
+- Desktop က `Scan WiFi` နှိပ်ပြီး iPad ကို ရွေးကာ songs ရွေးပြီး `Send to device`
+  နှိပ်ပါ → iPad **Playlists** ထဲ playlist အဖြစ် install ဖြစ်သင့်ပါတယ်
+- iPad **Player** မှာ Vocals/Rhythm mode toggle (position/play state မပျက်)၊
+  chords/key/BPM နဲ့ lyrics highlight ကို စမ်းပါ
+- Settings ထဲက audio route/volume/Left-Right beep နဲ့ background audio ကို စမ်းပါ
+- `.rkpack` ကို Files ကနေ iPad **Share** → `Import .rkpack / ZIP playlist pack`
+  နဲ့လည်း import စမ်းပါ
+- `Info.plist`/bundle ထဲမှာ model files (`.onnx`) သို့မဟုတ် Spleeter/ONNX bridge
+  မပါဝင်ကြောင်း စစ်ပါ
 
-## စစ်ဆေးရန်
+## စစ်ဆေးရန် (Linux workspace)
 
-- iPad simulator သို့မဟုတ် စစ်မှန်တဲ့ iPad ပေါ်မှာ app ဖွင့်ပြီး server IP/port ချိတ်ဆက်မှုကို
-  စမ်းပါ။
-- Lyrics/chords window နဲ့ animated playback ကို portrait/landscape နှစ်မျိုးလုံးမှာ
-  စမ်းပါ။
-- User library၊ lyrics/chords နဲ့ model weights တွေ app bundle ထဲ မပါဝင်ကြောင်း စစ်ပါ။
+Linux မှာ Swift/Xcode toolchain မရှိလို့ compile/sign/archive/device test မလုပ်နိုင်ပါ။
+`python3 -m pytest --noconftest tests/test_apple_scaffold.py tests/test_share.py` က
+Xcode project structure၊ tabs၊ plist keys၊ protocol constants နဲ့ desktop pack/protocol
+ကို စစ်ပေးပါတယ်။ Mac ပေါ်မှာ ပထမဆုံး `xcodebuild` build/test လုပ်ပြီး
+[`apple/README.md`](../apple/README.md) ထဲက အသေးစိတ်ကို ကြည့်ပါ။
 
-Linux build အတွက် [02_how_to_build_app.md](02_how_to_build_app.md) နဲ့ Windows build အတွက်
-[03_how_to_build_window_app.md](03_how_to_build_window_app.md) ကို ကြည့်ပါ။
-
-References:
-- [Xcode build settings reference](https://developer.apple.com/documentation/xcode/build-settings-reference)
-- [xcodebuild archive and export](https://developer.apple.com/documentation/xcode/preparing-your-app-for-distribution)
-- [Apple Developer signing](https://developer.apple.com/support/code-signing/)
-- [Qt for iOS](https://doc.qt.io/qt-6/ios.html)
+Linux build အတွက် [02_how_to_build_app.md](02_how_to_build_app.md) နဲ့ Windows build
+အတွက် [03_how_to_build_window_app.md](03_how_to_build_window_app.md) ကို ကြည့်ပါ။
+Protocol/details — [iPad player + desktop Share plan](../readme/11_ios_ipad_standalone_plan.md)။
