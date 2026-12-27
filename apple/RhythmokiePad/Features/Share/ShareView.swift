@@ -28,8 +28,16 @@ struct ShareView: View {
                         "Status",
                         value: appModel.shareReceiver.isListening ? "ON" : "OFF"
                     )
+                    LabeledContent(
+                        "IP address",
+                        value: appModel.shareReceiver.localAddress
+                    )
                     if appModel.shareReceiver.isListening {
                         LabeledContent("TCP port", value: String(appModel.shareReceiver.port))
+                        LabeledContent(
+                            "UDP discovery",
+                            value: String(appModel.shareReceiver.discoveryPort)
+                        )
                         LabeledContent("Protocol", value: "RKSHARE/1")
                         LabeledContent(
                             "Receiver message",
@@ -44,9 +52,12 @@ struct ShareView: View {
                     Text("Receive from desktop")
                 } footer: {
                     Text(
-                        "Keep the desktop Rhythmokie app and this iPad on the same WiFi. "
+                        "Keep the desktop Rhythmokie app and this iPad on the same WiFi/subnet. "
                             + "The desktop Share tab discovers this device on the LAN and "
-                            + "installs it as a playlist after the pack is verified (SHA-256)."
+                            + "installs it as a playlist after the pack is verified (SHA-256). "
+                            + "If the desktop cannot find this iPad, allow Rhythmokie in "
+                            + "Settings → Privacy & Security → Local Network and disable "
+                            + "Guest WiFi or router AP/client isolation."
                     )
                 }
 

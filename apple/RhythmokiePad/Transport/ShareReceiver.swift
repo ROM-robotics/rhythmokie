@@ -2,6 +2,7 @@ import Combine
 import CryptoKit
 import Darwin
 import Foundation
+import Network
 
 enum ShareProtocol {
     static let magic = Array("RHYTHMOKIE-SHARE/1\n".utf8)
@@ -62,6 +63,8 @@ final class ShareReceiver: ObservableObject {
     @Published private(set) var isListening = false
     @Published private(set) var statusMessage = "Not started"
     @Published private(set) var port: UInt16 = 0
+    @Published private(set) var discoveryPort: UInt16 = 0
+    @Published private(set) var localAddress = "127.0.0.1"
     @Published private(set) var receivedCount = 0
 
     let deviceID = UUID().uuidString.lowercased()
@@ -76,9 +79,45 @@ final class ShareReceiver: ObservableObject {
     private var installedCount = 0
     private var stopping = false
     private var stopped = true
+    private var permissionBrowser: NWBrowser?
+    private let permissionQueue = DispatchQueue(
+        label: "com.romrobotics.rhythmokie.local-network"
+    )
 
     init(deviceName: String = "Rhythmokie iPad") {
         self.deviceName = deviceName
+        self.localAddress = localIPv4()
+    }
+
+    /// Browse for the `_rhythmokie._udp` Bonjour service so iOS 14+ shows the
+    /// Local Network permission prompt even before the first incoming packet.
+    func startLocalNetworkPermissionProbe() {
+        stateLock.lock()
+        if permissionBrowser != nil {
+            stateLock.unlock()
+            return
+        }
+        stateLock.unlock()
+        let parameters = NWParameters()
+        parameters.includePeerToPeer = true
+        let browser = NWBrowser(
+            for: .bonjour(type: "_rhythmokie._udp", domain: "local."),
+            using: parameters
+        )
+        browser.stateUpdateHandler = { _ in }
+        browser.browseResultsChangedHandler = { _, _ in }
+        stateLock.lock()
+        if permissionBrowser != nil {
+            stateLock.unlock()
+            browser.cancel()
+            return
+        }
+        permissionBrowser = browser
+        let queue = permissionQueue
+        stateLock.unlock()
+        queue.async {
+            browser.start(queue: queue)
+        }
     }
 
     deinit {
@@ -120,53 +159,88 @@ final class ShareReceiver: ObservableObject {
             throw ShareReceiveError.invalidMessage("Cannot determine listening port.")
         }
 
-        var udpHandle: Int32 = -1
-        var udpPort: UInt16 = 0
         let udp = socket(AF_INET, SOCK_DGRAM, 0)
-        if udp >= 0 {
-            var reuseUDP: Int32 = 1
-            setsockopt(
-                udp,
-                SOL_SOCKET,
-                SO_REUSEADDR,
-                &reuseUDP,
-                socklen_t(MemoryLayout<Int32>.size)
-            )
-            if !bindSocket(udp, port: ShareProtocol.discoveryPort) {
-                _ = bindSocket(udp, port: 0)
+        guard udp >= 0 else {
+            let code = errno
+            _ = Darwin.close(tcp)
+            stopped = true
+            throw ShareReceiveError.socket(code)
+        }
+        var reuseUDP: Int32 = 1
+        setsockopt(
+            udp,
+            SOL_SOCKET,
+            SO_REUSEADDR,
+            &reuseUDP,
+            socklen_t(MemoryLayout<Int32>.size)
+        )
+        var broadcast: Int32 = 1
+        guard setsockopt(
+            udp,
+            SOL_SOCKET,
+            SO_BROADCAST,
+            &broadcast,
+            socklen_t(MemoryLayout<Int32>.size)
+        ) == 0 else {
+            let code = errno
+            _ = Darwin.close(udp)
+            _ = Darwin.close(tcp)
+            stopped = true
+            throw ShareReceiveError.socket(code)
+        }
+        if !bindSocket(udp, port: ShareProtocol.discoveryPort) {
+            if !bindSocket(udp, port: 0) {
+                let code = errno
+                _ = Darwin.close(udp)
+                _ = Darwin.close(tcp)
+                stopped = true
+                throw ShareReceiveError.socket(code)
             }
-            udpHandle = udp
-            udpPort = boundPort(of: udp)
+        }
+        let udpPort = boundPort(of: udp)
+        guard udpPort > 0 else {
+            _ = Darwin.close(udp)
+            _ = Darwin.close(tcp)
+            stopped = true
+            throw ShareReceiveError.invalidMessage(
+                "Cannot determine UDP discovery port."
+            )
         }
 
         stateLock.lock()
         tcpFD = tcp
-        udpFD = udpHandle
+        udpFD = udp
         listeningPort = activeTCPPort
         listeningDiscoveryPort = udpPort
         stateLock.unlock()
 
+        startLocalNetworkPermissionProbe()
+        localAddress = localIPv4()
         isListening = true
         port = activeTCPPort
-        statusMessage = "Listening on WiFi · RKSHARE/1 · TCP \(activeTCPPort)"
+        discoveryPort = udpPort
+        statusMessage = "Listening on WiFi · RKSHARE/1 · "
+            + "\(localAddress):\(activeTCPPort) · UDP \(udpPort)"
 
         Thread.detachNewThread { [weak self] in
             self?.acceptLoop(fd: tcp)
         }
-        if udpHandle >= 0 {
-            Thread.detachNewThread { [weak self] in
-                self?.udpLoop(fd: udpHandle)
-            }
+        Thread.detachNewThread { [weak self] in
+            self?.udpLoop(fd: udp)
         }
     }
 
     func stop() {
         stateLock.lock()
         stopping = true
+        let browser = permissionBrowser
+        permissionBrowser = nil
         stateLock.unlock()
+        browser?.cancel()
         closeSockets()
         stopped = true
         isListening = false
+        discoveryPort = 0
         statusMessage = "Stopped"
     }
 

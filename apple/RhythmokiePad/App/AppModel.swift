@@ -33,6 +33,7 @@ final class AppModel: ObservableObject {
         deviceName = resolvedName
         isSharingEnabled = storedSharing
         shareReceiver = ShareReceiver(deviceName: resolvedName)
+        shareReceiver.startLocalNetworkPermissionProbe()
 
         playback.objectWillChange
             .sink { [weak self] _ in

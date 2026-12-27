@@ -115,7 +115,13 @@ def test_apple_project_references_every_source_file_with_valid_ids():
     assert "Info.plist" in pbx
     assert pbx.count("{") == pbx.count("}")
     assert pbx.count("(") == pbx.count(")")
-    defined = set(re.findall(r"^\t\t([0-9A-F]{24}) ", pbx, re.M))
+    defined_ids = re.findall(
+        r"^\t\t([0-9A-F]{24})(?: /\* .*? \*/)? = \{", pbx, re.M
+    )
+    assert len(defined_ids) == len(set(defined_ids)), (
+        "project.pbxproj has duplicate object IDs"
+    )
+    defined = set(defined_ids)
     referenced = set(re.findall(r"\b([0-9A-F]{24})\b", pbx))
     assert referenced <= defined
     # Every PBXBuildFile must point at a declared PBXFileReference.

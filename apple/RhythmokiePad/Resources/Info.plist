@@ -24,6 +24,10 @@
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_rhythmokie._udp</string>
+	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Rhythmokie discovers nearby desktop apps on the same WiFi and receives shared playlist packs.</string>
 	<key>UIApplicationSceneManifest</key>

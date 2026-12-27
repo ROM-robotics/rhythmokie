@@ -169,6 +169,12 @@ class ShareTab(QWidget):
         self.port_value.setObjectName("sharePortValue")
         self.port_value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         form.addRow("TCP port", self.port_value)
+        self.discovery_port_value = QLabel(str(self._requested_discovery_port))
+        self.discovery_port_value.setObjectName("shareDiscoveryPortValue")
+        self.discovery_port_value.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+        )
+        form.addRow("UDP discovery", self.discovery_port_value)
         self.protocol_value = QLabel(f"{SHARE_PROTOCOL_LABEL} · UDP discovery + TCP transfer")
         self.protocol_value.setObjectName("shareProtocolValue")
         self.protocol_value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -400,11 +406,13 @@ class ShareTab(QWidget):
         if self.service is not None and self.service.running:
             ip = local_ip()
             port = self.service.port
+            discovery_port = self.service.discovery_port
             self.ip_value.setText(ip)
             self.port_value.setText(str(port))
+            self.discovery_port_value.setText(str(discovery_port))
             message = (
-                f"ON · Listening on {ip}:{port} · {SHARE_PROTOCOL_LABEL} · "
-                "ready to receive playlists"
+                f"ON · Listening on {ip}:{port} · UDP discovery {discovery_port} · "
+                f"{SHARE_PROTOCOL_LABEL} · ready to receive playlists"
             )
             if self._last_error:
                 message += f" · {self._last_error}"
@@ -414,9 +422,11 @@ class ShareTab(QWidget):
         elif self.enabled.isChecked() and self._last_error:
             self.status.setText(self._last_error)
             self.port_value.setText(str(self._requested_port))
+            self.discovery_port_value.setText(str(self._requested_discovery_port))
         else:
             self.ip_value.setText(local_ip())
             self.port_value.setText(str(self._requested_port))
+            self.discovery_port_value.setText(str(self._requested_discovery_port))
             self.status.setText("OFF · WiFi playlist receiving is disabled.")
 
     def _on_receive_finished(self, ok: bool, message: str) -> None:
@@ -455,7 +465,7 @@ class ShareTab(QWidget):
         try:
             peers = discover_peers(
                 discovery_port=port,
-                timeout=1.5,
+                timeout=2.5,
                 sender_id=sender_id,
                 sender_name=self.device_name,
                 tcp_scan=True,
@@ -474,7 +484,10 @@ class ShareTab(QWidget):
             item.setFlags(Qt.ItemFlag.NoItemFlags)
             self.devices_list.addItem(item)
             self._set_activity(
-                "No Rhythmokie devices found. Same WiFi ဖြစ်ကြောင်းနဲ့ device ရဲ့ Share tab ON ဖြစ်ကြောင်း စစ်ပါ။"
+                "No Rhythmokie devices found. Same WiFi/subnet ဖြစ်ကြောင်း၊ device ရဲ့ "
+                "Share tab ON ဖြစ်ကြောင်း၊ iPad ရဲ့ Local Network permission "
+                "(Settings → Privacy & Security → Local Network) နဲ့ router ရဲ့ "
+                "Guest WiFi / AP-client isolation မပိတ်ထားကြောင်း စစ်ပါ။"
             )
             return
         for peer in self.peers:

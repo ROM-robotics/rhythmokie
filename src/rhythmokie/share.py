@@ -25,8 +25,10 @@ import concurrent.futures
 import hashlib
 import json
 import os
+import re
 import socket
 import struct
+import subprocess
 import sys
 import tempfile
 import threading
@@ -413,8 +415,71 @@ def send_pack(
     return result
 
 
+def _valid_ipv4(value: str) -> bool:
+    parts = value.split(".")
+    if len(parts) != 4:
+        return False
+    try:
+        numbers = [int(part) for part in parts]
+    except ValueError:
+        return False
+    if not all(0 <= number <= 255 for number in numbers):
+        return False
+    return numbers[0] not in (0, 127, 255)
+
+
+def _subnet_broadcast(address: str) -> str | None:
+    if not _valid_ipv4(address):
+        return None
+    first, second, third, _last = address.split(".")
+    return f"{first}.{second}.{third}.255"
+
+
+def _command_text(command: list[str]) -> str:
+    try:
+        completed = subprocess.run(
+            command, capture_output=True, text=True, timeout=3, check=False
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return completed.stdout or ""
+
+
+def _local_ipv4_addresses() -> list[str]:
+    addresses: set[str] = set()
+    try:
+        from rhythmokie.stream import local_ip_candidates
+
+        for address in local_ip_candidates():
+            if _valid_ipv4(address):
+                addresses.add(address)
+    except Exception:
+        pass
+    try:
+        for address in socket.gethostbyname_ex(socket.gethostname())[2]:
+            if _valid_ipv4(address):
+                addresses.add(address)
+    except OSError:
+        pass
+    if sys.platform == "darwin":
+        for line in _command_text(["/sbin/ifconfig"]).splitlines():
+            parts = line.strip().split()
+            if len(parts) >= 2 and parts[0] == "inet" and _valid_ipv4(parts[1]):
+                addresses.add(parts[1])
+    elif sys.platform.startswith("win"):
+        output = _command_text(["ipconfig"])
+        for candidate in re.findall(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", output):
+            if _valid_ipv4(candidate):
+                addresses.add(candidate)
+    return sorted(addresses)
+
+
 def _broadcast_addresses() -> list[str]:
     addresses = {"255.255.255.255"}
+    for address in _local_ipv4_addresses():
+        broadcast = _subnet_broadcast(address)
+        if broadcast:
+            addresses.add(broadcast)
     if sys.platform.startswith("linux"):
         try:
             import fcntl
@@ -431,12 +496,19 @@ def _broadcast_addresses() -> list[str]:
                     request = struct.pack("256s", name[:15].encode("utf-8"))
                     data = fcntl.ioctl(sock.fileno(), 0x8919, request)  # SIOCGIFBRDADDR
                     address = socket.inet_ntoa(data[20:24])
-                    if address and not address.startswith("0."):
+                    if _valid_ipv4(address):
                         addresses.add(address)
                 except OSError:
                     continue
                 finally:
                     sock.close()
+    elif sys.platform == "darwin":
+        for line in _command_text(["/sbin/ifconfig"]).splitlines():
+            parts = line.strip().split()
+            if len(parts) >= 2 and parts[0] == "inet" and "broadcast" in parts:
+                index = parts.index("broadcast")
+                if index + 1 < len(parts) and _valid_ipv4(parts[index + 1]):
+                    addresses.add(parts[index + 1])
     return sorted(addresses)
 
 
@@ -476,7 +548,7 @@ def probe_peer(
     *,
     sender_id: str | None = None,
     sender_name: str = "Rhythmokie Desktop",
-    timeout: float = 0.35,
+    timeout: float = 0.5,
 ) -> dict | None:
     """Ask one TCP address for its RKSHARE/1 device info (no broadcast needed)."""
     probe_id = sender_id or uuid.uuid4().hex
@@ -493,19 +565,23 @@ def probe_peer(
 
 
 def _subnet_candidates() -> list[str]:
-    from rhythmokie.stream import local_ip
-
-    try:
-        parts = [int(part) for part in local_ip().split(".")]
-    except (TypeError, ValueError):
-        return []
-    if len(parts) != 4 or not all(0 <= part <= 255 for part in parts):
-        return []
-    if parts[0] == 127:
-        return []
-    prefix = f"{parts[0]}.{parts[1]}.{parts[2]}"
-    own = f"{prefix}.{parts[3]}"
-    return [f"{prefix}.{host}" for host in range(1, 255) if f"{prefix}.{host}" != own]
+    own = set(_local_ipv4_addresses())
+    prefixes: list[str] = []
+    for address in sorted(own):
+        first, second, third, _last = address.split(".")
+        prefix = f"{first}.{second}.{third}"
+        if prefix not in prefixes:
+            prefixes.append(prefix)
+    candidates: list[str] = []
+    seen: set[str] = set()
+    for prefix in prefixes:
+        for host in range(1, 255):
+            candidate = f"{prefix}.{host}"
+            if candidate in own or candidate in seen:
+                continue
+            seen.add(candidate)
+            candidates.append(candidate)
+    return candidates
 
 
 def discover_peers(
@@ -532,20 +608,30 @@ def discover_peers(
     try:
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
         sock.bind(("0.0.0.0", 0))
-        for host, port in targets:
-            try:
-                sock.sendto(payload, (host, port))
-            except OSError:
-                continue
         deadline = time.monotonic() + max(0.05, float(timeout))
+        probe_interval = 0.5
+        next_probe = time.monotonic()
         while True:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
+            now = time.monotonic()
+            if now >= deadline:
                 break
+            if now >= next_probe:
+                for host, port in targets:
+                    try:
+                        sock.sendto(payload, (host, port))
+                    except OSError:
+                        continue
+                next_probe = now + probe_interval
+            wait_until = min(deadline, next_probe)
+            remaining = wait_until - time.monotonic()
+            if remaining <= 0:
+                continue
             sock.settimeout(remaining)
             try:
                 data, address = sock.recvfrom(65535)
-            except (socket.timeout, OSError):
+            except socket.timeout:
+                continue
+            except OSError:
                 break
             try:
                 reply = json.loads(data.decode("utf-8"))
@@ -559,7 +645,7 @@ def discover_peers(
     if tcp_scan:
         candidates = _subnet_candidates()
         if candidates:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=48) as pool:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=64) as pool:
                 futures = [
                     pool.submit(
                         probe_peer,
