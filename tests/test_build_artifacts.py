@@ -2,6 +2,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -153,10 +154,47 @@ def test_target_os_name_can_be_overridden_for_build(monkeypatch):
     assert info["os_slug"] == "Ubuntu-26.04"
 
 
-def test_appimage_and_build_info_include_target_os_name():
+def test_project_version_uses_current_or_nearest_git_tag(tmp_path):
+    git = shutil.which("git")
+    if not git:
+        pytest.skip("git is required for tag version resolution")
+    source = tmp_path / "repo"
+    source.mkdir()
+    (source / "pyproject.toml").write_text(
+        '[project]\nname = "rhythmokie"\nversion = "9.9.9"\n', encoding="utf-8"
+    )
+
+    def run(*args):
+        subprocess.run(
+            [git, "-C", str(source), *args],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+
+    run("init", "-q")
+    run("config", "user.name", "Test User")
+    run("config", "user.email", "test@example.com")
+    run("add", "pyproject.toml")
+    run("commit", "-qm", "initial")
+    assert artifacts.project_version(source) == "9.9.9"
+    run("tag", "v1.2.3")
+    assert artifacts.project_version(source) == "v1.2.3"
+
+    (source / "app.txt").write_text("change\n", encoding="utf-8")
+    run("add", "app.txt")
+    run("commit", "-qm", "after tag")
+    assert artifacts.project_version(source) == "v1.2.3"
+
+    run("tag", "release/v1.3.0")
+    assert artifacts.project_version(source) == "release-v1.3.0"
+
+
+def test_appimage_and_build_info_include_target_os_and_tag_version():
     build_app = (PROJECT / ".rom_docker/build_app.sh").read_text(encoding="utf-8")
     assert 'target-os --slug' in build_app
-    assert 'Rhythmokie-${target_os_slug}-x86_64.AppImage' in build_app
+    assert 'artifacts.py" version --source "$source_root"' in build_app
+    assert 'Rhythmokie-${target_os_slug}-${app_version}-x86_64.AppImage' in build_app
     assert '> "$portable_root/build-info.json"' in build_app
 
 

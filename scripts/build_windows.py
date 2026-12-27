@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import importlib.metadata
+import importlib.util
 import json
 import os
 import platform
@@ -62,6 +63,41 @@ COLLECT_PACKAGES = (
     "resampy",
     "spafe",
 )
+
+
+def project_version(source: Path) -> str:
+    """Resolve the current or nearest git tag using the shared build helper."""
+    helper = source / ".rom_docker" / "artifacts.py"
+    spec = importlib.util.spec_from_file_location(
+        "rhythmokie_build_artifacts", helper
+    )
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Missing version helper: {helper}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.project_version(source)
+
+
+def windows_artifact_name(version: str) -> str:
+    return f"Rhythmokie-Windows-{version}-x86_64.zip"
+
+
+def executable_name(version: str) -> str:
+    return f"Rhythmokie-{version}.exe"
+
+
+def rename_bundle_executable(bundle: Path, version: str) -> Path:
+    original = bundle / "Rhythmokie.exe"
+    target = bundle / executable_name(version)
+    if original == target:
+        if not target.is_file():
+            raise RuntimeError(f"Missing Windows executable: {target}")
+        return target
+    if original.is_file():
+        original.replace(target)
+    if not target.is_file():
+        raise RuntimeError(f"Missing Windows executable: {target}")
+    return target
 
 
 def file_digest(path: Path) -> str:
@@ -190,10 +226,10 @@ def ensure_no_user_data(bundle: Path) -> None:
             raise RuntimeError(f"User data or model checkpoint found in application bundle: {path}")
 
 
-def publish_zip(bundle: Path, output: Path) -> Path:
+def publish_zip(bundle: Path, output: Path, version: str) -> Path:
     ensure_no_user_data(bundle)
-    target = output / "Rhythmokie-Windows-x86_64.zip"
-    staging = output / "Rhythmokie-Windows-x86_64.zip.part"
+    target = output / windows_artifact_name(version)
+    staging = target.with_name(target.name + ".part")
     try:
         with zipfile.ZipFile(staging, "w", compression=zipfile.ZIP_DEFLATED) as archive:
             for path in sorted(bundle.rglob("*")):
@@ -210,6 +246,7 @@ def publish_zip(bundle: Path, output: Path) -> Path:
 def build(source: Path, output: Path, cache: Path) -> Path:
     if sys.platform != "win32" or platform.machine().lower() not in ("amd64", "x86_64"):
         raise RuntimeError("Build this target using native 64-bit Windows and Python x64.")
+    version = project_version(source)
     resources = prepare_resources(cache)
     uvr_models = prepare_uvr_models(cache)
     spleeter_models = prepare_spleeter_models(cache)
@@ -315,7 +352,7 @@ def build(source: Path, output: Path, cache: Path) -> Path:
         ],
         check=True,
     )
-    executable = bundle / "Rhythmokie.exe"
+    executable = rename_bundle_executable(bundle, version)
     environment = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "PYTHONUTF8": "1"}
     for arguments in (["--version"], ["--worker", "--help"]):
         subprocess.run([str(executable), *arguments], check=True, env=environment, timeout=60)
@@ -337,7 +374,8 @@ def build(source: Path, output: Path, cache: Path) -> Path:
         encoding="utf-8",
     )
     (bundle / "README-Windows.txt").write_text(
-        "Extract this entire ZIP and run Rhythmokie.exe. Keep _internal beside the executable.\n"
+        f"Extract this entire ZIP and run {executable.name}. "
+        "Keep _internal beside the executable.\n"
         "Your library, downloaded lyrics/chords and song files are stored on your computer.\n"
         "Spleeter 2stems CPU vocal-removal weights are included and selected by default.\n"
         "UVR6 XLANCE MSR GPU model weights are also included.\n"
@@ -348,6 +386,7 @@ def build(source: Path, output: Path, cache: Path) -> Path:
         json.dumps(
             {
                 "platform": "Windows x86_64",
+                "version": version,
                 "python": platform.python_version(),
                 "ffmpeg": FFMPEG_VERSION,
                 "padauk_revision": FONT_REVISION,
@@ -357,7 +396,7 @@ def build(source: Path, output: Path, cache: Path) -> Path:
         + "\n",
         encoding="utf-8",
     )
-    return publish_zip(bundle, output)
+    return publish_zip(bundle, output, version)
 
 
 def main() -> int:

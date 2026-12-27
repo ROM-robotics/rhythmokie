@@ -38,8 +38,10 @@ docker run --rm --network none \
 ```
 
 Output နဲ့ cache သုံးပုံကတော့ Ubuntu 22.04 build အတိုင်းပဲ ဖြစ်ပါတယ်။ AppImage file အမည်မှာ
-build target OS အမည်ပါပါတယ် — Ubuntu 22.04 က `Rhythmokie-Ubuntu-22.04-x86_64.AppImage`၊ Ubuntu 26.04 က
-`Rhythmokie-Ubuntu-26.04-x86_64.AppImage` ဖြစ်ပါတယ်။ `portable` mode လိုရင်
+build target OS အမည်နဲ့ version (git tag) ပါပါတယ် — ဥပမာ tag `v0.0.0` ဖြစ်ရင် Ubuntu 22.04 က
+`Rhythmokie-Ubuntu-22.04-v0.0.0-x86_64.AppImage`၊ Ubuntu 26.04 က
+`Rhythmokie-Ubuntu-26.04-v0.0.0-x86_64.AppImage` ဖြစ်ပါတယ်။ HEAD မှာ tag မရှိရင်
+`git describe --tags --abbrev=0` က ပြန်ပေးတဲ့ အနီးစပ်ဆုံး tag ကို version အဖြစ် သုံးပါတယ်။ `portable` mode လိုရင်
 နောက်ဆုံး argument ကို `portable` ပြောင်းပါ။ AppImage/portable app ထဲမှာ WiFi Stream tab
 (default port 8765၊ QR နဲ့ HTTP+SSE Android streaming) နဲ့ About tab ပါပြီး stream/QR အတွက်
 build script က module တွေကို အလိုအလျောက် ထည့်ပေးပါတယ်။
@@ -70,8 +72,9 @@ preinstalled image modules ကို သုံးလို့ wheels ကို i
 
 ## ရလဒ်
 
-- `build/Rhythmokie-Ubuntu-22.04-x86_64.AppImage` (Ubuntu 22.04 build) သို့မဟုတ်
-  `build/Rhythmokie-Ubuntu-26.04-x86_64.AppImage` (Ubuntu 26.04 build)
+- `build/Rhythmokie-Ubuntu-22.04-<tag>-x86_64.AppImage` (Ubuntu 22.04 build) သို့မဟုတ်
+  `build/Rhythmokie-Ubuntu-26.04-<tag>-x86_64.AppImage` (Ubuntu 26.04 build)
+  — `<tag>` က လက်ရှိ git tag သို့မဟုတ် အနီးစပ်ဆုံး tag (ဥပမာ `v0.0.0`)
 - `build/portable/rhythmokie/` — executable နဲ့ `_internal` ပါတဲ့ portable folder။
 - `build/portable/rhythmokie/build-info.json` — build target OS၊ version နဲ့ architecture။
 - `build/Rhythmokie.AppDir/`
@@ -83,14 +86,14 @@ Portable folder ပဲ လိုရင် အပေါ်က `docker run` comman
 ## ဖွင့်ခြင်း
 
 ```bash
-chmod +x build/Rhythmokie-Ubuntu-22.04-x86_64.AppImage
-./build/Rhythmokie-Ubuntu-22.04-x86_64.AppImage
+chmod +x build/Rhythmokie-Ubuntu-22.04-<tag>-x86_64.AppImage
+./build/Rhythmokie-Ubuntu-22.04-<tag>-x86_64.AppImage
 ```
 
 FUSE မရှိတဲ့စက်မှာ—
 
 ```bash
-APPIMAGE_EXTRACT_AND_RUN=1 ./build/Rhythmokie-Ubuntu-22.04-x86_64.AppImage
+APPIMAGE_EXTRACT_AND_RUN=1 ./build/Rhythmokie-Ubuntu-22.04-<tag>-x86_64.AppImage
 ```
 
 User ရဲ့ lyrics/chords၊ song library နဲ့ downloaded songs တွေကို **image/AppImage ထဲ

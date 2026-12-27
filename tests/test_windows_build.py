@@ -36,26 +36,42 @@ def test_invalid_download_does_not_replace_cache(tmp_path, monkeypatch):
     assert not target.with_name(target.name + ".part").exists()
 
 
+def test_windows_artifact_and_executable_names_include_version(tmp_path):
+    assert (
+        windows.windows_artifact_name("v1.2.3")
+        == "Rhythmokie-Windows-v1.2.3-x86_64.zip"
+    )
+    assert windows.executable_name("v1.2.3") == "Rhythmokie-v1.2.3.exe"
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    (bundle / "Rhythmokie.exe").write_bytes(b"executable fixture")
+    renamed = windows.rename_bundle_executable(bundle, "v1.2.3")
+    assert renamed == bundle / "Rhythmokie-v1.2.3.exe"
+    assert renamed.read_bytes() == b"executable fixture"
+    assert not (bundle / "Rhythmokie.exe").exists()
+
+
 @pytest.mark.parametrize("name", ["lyrics.json", "chords.json", "library.sqlite3", "model.ckpt"])
 def test_user_data_and_model_weights_are_rejected(tmp_path, name):
     bundle = tmp_path / "bundle"
     bundle.mkdir()
     (bundle / name).write_text("private local data")
     with pytest.raises(RuntimeError, match="User data or model checkpoint"):
-        windows.publish_zip(bundle, tmp_path)
-    assert not (tmp_path / "Rhythmokie-Windows-x86_64.zip").exists()
+        windows.publish_zip(bundle, tmp_path, "v1.2.3")
+    assert not (tmp_path / "Rhythmokie-Windows-v1.2.3-x86_64.zip").exists()
 
 
 def test_zip_only_contains_staged_application_and_checksum(tmp_path):
     bundle = tmp_path / "bundle"
     (bundle / "_internal").mkdir(parents=True)
-    (bundle / "Rhythmokie.exe").write_bytes(b"executable fixture")
+    (bundle / "Rhythmokie-v1.2.3.exe").write_bytes(b"executable fixture")
     (bundle / "_internal/runtime.dll").write_bytes(b"runtime fixture")
     (tmp_path / "user_lyrics.json").write_text("user computer data outside bundle")
-    archive = windows.publish_zip(bundle, tmp_path)
+    archive = windows.publish_zip(bundle, tmp_path, "v1.2.3")
+    assert archive.name == "Rhythmokie-Windows-v1.2.3-x86_64.zip"
     with zipfile.ZipFile(archive) as zipped:
         assert set(zipped.namelist()) == {
-            "Rhythmokie/Rhythmokie.exe",
+            "Rhythmokie/Rhythmokie-v1.2.3.exe",
             "Rhythmokie/_internal/runtime.dll",
         }
     expected = hashlib.sha256(archive.read_bytes()).hexdigest()
@@ -77,7 +93,7 @@ def test_bundled_model_weights_are_allowed_but_unrelated_models_are_rejected(tmp
     stray = bundle / "_internal/rhythmokie/resources/extra.onnx"
     stray.write_bytes(b"unexpected model")
     with pytest.raises(RuntimeError, match="User data or model checkpoint"):
-        windows.publish_zip(bundle, tmp_path)
+        windows.publish_zip(bundle, tmp_path, "v1.2.3")
 
 
 def test_github_workflow_builds_windows_only_and_uploads_portable_artifact():
@@ -90,7 +106,8 @@ def test_github_workflow_builds_windows_only_and_uploads_portable_artifact():
     assert "macos-" not in workflow
     assert "scripts/build_windows.py" in workflow
     assert "actions/upload-artifact@" in workflow
-    assert "Rhythmokie-Windows-x86_64.zip" in workflow
+    assert "Rhythmokie-Windows-${{ steps.version.outputs.version }}-x86_64.zip" in workflow
+    assert "artifacts.py version --source ." in workflow
     assert "workflow_dispatch" in workflow
     assert "tags:" in workflow
     assert '"**"' in workflow

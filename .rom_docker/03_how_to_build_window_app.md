@@ -29,21 +29,24 @@ run ပြီး XLANCE MSR multi-track/vocals-only mode တွေက NVIDIA CUD
 CUDA မရှိရင် CPU fallback မရှိဘဲ error ပြပါမယ်။ Full-song separation နဲ့ desktop audio playback ကို
 Windows စက်ပေါ်မှာ ထပ်စမ်းသင့်ပါတယ်။
 
-Output က `build/Rhythmokie-Windows-x86_64.zip` နဲ့ `.zip.sha256` ပါ။
-Portable folder က `build/windows/Rhythmokie/` ပါ။ Build resources က
-`.rom_docker/dl/windows/` ထဲ သိမ်းထားပါတယ်။ Package versions ကို portable folder ရဲ့
-`installed-packages.txt` မှာ ကြည့်နိုင်ပါတယ်။
+Output က `build/Rhythmokie-Windows-<tag>-x86_64.zip` နဲ့ `.zip.sha256` ပါ။ `<tag>` က
+လက်ရှိ git tag သို့မဟုတ် အနီးစပ်ဆုံး tag ဖြစ်ပါတယ် (ဥပမာ `v0.0.0` →
+`Rhythmokie-Windows-v0.0.0-x86_64.zip`)။ ZIP ထဲက portable executable က
+`Rhythmokie/Rhythmokie-<tag>.exe` ဖြစ်ပါတယ်။ Portable folder က
+`build/windows/Rhythmokie/` ပါ။ Build resources က `.rom_docker/dl/windows/` ထဲ
+သိမ်းထားပါတယ်။ Package versions ကို portable folder ရဲ့ `installed-packages.txt` မှာ
+ကြည့်နိုင်ပါတယ်။
 
 ## GitHub Actions (Windows only)
 
 [`.github/workflows/windows.yml`](../.github/workflows/windows.yml) က `windows-latest`
 runner ပေါ်မှာ Windows x86_64 portable build ကိုပဲ run ပါတယ်။ Push/PR တိုင်း၊ tag
 push တိုင်း (သို့မဟုတ် Actions tab ကနေ `Windows` → **Run workflow**) tests တွေ run ပြီး
-`Rhythmokie-Windows-x86_64.zip` နဲ့ checksum ကို artifact အဖြစ် 14 ရက်ကြာ upload
+`Rhythmokie-Windows-<tag>-x86_64.zip` နဲ့ checksum ကို artifact အဖြစ် 14 ရက်ကြာ upload
 ပါတယ်။ `.rom_docker/dl/windows` resources ကို Actions cache နဲ့ ပြန်သုံးပါတယ်။
 Workflow မှာ Linux/macOS job မရှိပါ။
 
-ZIP ကို folder တစ်ခုထဲ အပြည့်ဖြည်ပြီး `Rhythmokie/Rhythmokie.exe` ကို ဖွင့်ပါ။
+ZIP ကို folder တစ်ခုထဲ အပြည့်ဖြည်ပြီး `Rhythmokie/Rhythmokie-<tag>.exe` ကို ဖွင့်ပါ။
 `_internal` folder ကို executable ဘေးမှာထားပါ။
 
 ZIP ထဲမှာ FFmpeg/ffprobe 7.1.1၊ Padauk fonts၊ Spleeter 2stems CPU models (~78.6 MB)၊

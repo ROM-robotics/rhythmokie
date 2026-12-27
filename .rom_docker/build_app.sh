@@ -95,11 +95,17 @@ if [[ -z "$target_os_slug" ]]; then
     echo 'Could not determine the build target OS name.' >&2
     exit 2
 fi
+app_version="$("$build_python" "$source_root/.rom_docker/artifacts.py" version --source "$source_root")"
+if [[ -z "$app_version" ]]; then
+    echo 'Could not determine the application version from git tags.' >&2
+    exit 2
+fi
 "$build_python" "$source_root/.rom_docker/artifacts.py" target-os \
     > "$portable_root/build-info.json"
 
 if [[ "$build_mode" == portable ]]; then
     echo "Build target OS: $target_os_slug"
+    echo "App version: $app_version"
     echo "Portable application: $portable_root/rhythmokie"
     exit 0
 fi
@@ -124,7 +130,7 @@ install -m 644 "$source_root/.rom_docker/rhythmokie.png" \
     "$appdir/usr/share/icons/hicolor/256x256/apps/rhythmokie.png"
 ln -sfn rhythmokie.png "$appdir/.DirIcon"
 
-appimage_name="Rhythmokie-${target_os_slug}-x86_64.AppImage"
+appimage_name="Rhythmokie-${target_os_slug}-${app_version}-x86_64.AppImage"
 ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 \
     "$download_root/appimagetool-x86_64.AppImage" \
     --no-appstream \
@@ -132,4 +138,5 @@ ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 \
     "$appdir" "$work_directory/$appimage_name"
 mv -f "$work_directory/$appimage_name" "$build_root/$appimage_name"
 echo "Build target OS: $target_os_slug"
+echo "App version: $app_version"
 echo "AppImage: $build_root/$appimage_name"

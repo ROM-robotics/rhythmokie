@@ -11,13 +11,14 @@ GPU Support Pack download/verify နဲ့ build လုပ်နည်းကိ�
 Linux မှာ—
 
 ```bash
-chmod +x build/Rhythmokie-Ubuntu-22.04-x86_64.AppImage
-./build/Rhythmokie-Ubuntu-22.04-x86_64.AppImage
+chmod +x build/Rhythmokie-Ubuntu-22.04-<tag>-x86_64.AppImage
+./build/Rhythmokie-Ubuntu-22.04-<tag>-x86_64.AppImage
 ```
 
-FUSE မရှိရင် `APPIMAGE_EXTRACT_AND_RUN=1 ./build/Rhythmokie-Ubuntu-22.04-x86_64.AppImage` သုံးပါ။
-Ubuntu 26.04 builder နဲ့ build ရင် file အမည်က `Rhythmokie-Ubuntu-26.04-x86_64.AppImage` ဖြစ်ပါတယ်။
-Windows မှာ ZIP ကို folder တစ်ခုထဲ အပြည့် extract လုပ်ပြီး `Rhythmokie.exe` ဖွင့်ပါ။
+FUSE မရှိရင် `APPIMAGE_EXTRACT_AND_RUN=1 ./build/Rhythmokie-Ubuntu-22.04-<tag>-x86_64.AppImage` သုံးပါ။
+Ubuntu 26.04 builder နဲ့ build ရင် file အမည်က `Rhythmokie-Ubuntu-26.04-<tag>-x86_64.AppImage` ဖြစ်ပါတယ်။
+`<tag>` က လက်ရှိ git tag သို့မဟုတ် အနီးစပ်ဆုံး tag ဖြစ်ပါတယ်။
+Windows မှာ ZIP ကို folder တစ်ခုထဲ အပြည့် extract လုပ်ပြီး `Rhythmokie/Rhythmokie-<tag>.exe` ဖွင့်ပါ။
 `_internal` folder ကို executable နဲ့အတူထားပါ။
 
 ## သီချင်းထည့်ခြင်းနဲ့ ရွေးဆိုခြင်း

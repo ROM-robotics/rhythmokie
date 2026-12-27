@@ -62,20 +62,27 @@ jobs:
           restore-keys: |
             windows-resources-${{ runner.os }}-
 
+      - name: Resolve app version from git tag
+        id: version
+        run: |
+          $version = python .rom_docker/artifacts.py version --source .
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
       - name: Build Windows portable ZIP
         run: python scripts/build_windows.py --source . --output build --cache .rom_docker/dl/windows
 
       - name: Verify Windows artifacts
         run: |
-          Get-Item build/Rhythmokie-Windows-x86_64.zip | Format-List Name, Length
-          Get-Content build/Rhythmokie-Windows-x86_64.zip.sha256
+          $artifact = "build/Rhythmokie-Windows-${{ steps.version.outputs.version }}-x86_64.zip"
+          Get-Item $artifact | Format-List Name, Length
+          Get-Content "$artifact.sha256"
 
       - name: Upload Windows portable ZIP
         uses: actions/upload-artifact@v4
         with:
           name: Rhythmokie-Windows-x86_64
           path: |
-            build/Rhythmokie-Windows-x86_64.zip
-            build/Rhythmokie-Windows-x86_64.zip.sha256
+            build/Rhythmokie-Windows-${{ steps.version.outputs.version }}-x86_64.zip
+            build/Rhythmokie-Windows-${{ steps.version.outputs.version }}-x86_64.zip.sha256
           if-no-files-found: error
           retention-days: 14

@@ -7,6 +7,7 @@ import os
 import platform
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -68,6 +69,45 @@ def target_os() -> dict[str, str]:
         "architecture": architecture,
         "platform": f"{system} {display} {architecture}".strip(),
     }
+
+
+def _version_token(value: str) -> str:
+    return re.sub(r"[^A-Za-z0-9._+-]+", "-", value.strip()).strip("-")
+
+
+def project_version(source: Path) -> str:
+    """Return the current git tag, or the nearest reachable tag, for file names."""
+    git = shutil.which("git")
+    if git:
+        try:
+            result = subprocess.run(
+                [
+                    git,
+                    "-c",
+                    "safe.directory=*",
+                    "-C",
+                    str(source),
+                    "describe",
+                    "--tags",
+                    "--abbrev=0",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+        except (OSError, subprocess.SubprocessError):
+            result = None
+        if result is not None and result.returncode == 0:
+            token = _version_token(result.stdout)
+            if token:
+                return token
+    try:
+        pyproject = (source / "pyproject.toml").read_text(encoding="utf-8")
+    except OSError:
+        pyproject = ""
+    match = re.search(r'^version\s*=\s*["\']([^"\']+)["\']', pyproject, re.MULTILINE)
+    token = _version_token(match.group(1)) if match else ""
+    return token or "0.0.0"
 
 
 def digest(path: Path) -> str:
@@ -153,7 +193,9 @@ def seed(source: Path, image_assets: Path, downloads: Path) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("record", "verify", "seed", "target-os"))
+    parser.add_argument(
+        "action", choices=("record", "verify", "seed", "target-os", "version")
+    )
     parser.add_argument("--slug", action="store_true", help="Print only the filename OS slug")
     parser.add_argument("--source", type=Path, default=Path("/workspace"))
     parser.add_argument("--image-assets", type=Path, default=Path("/opt/rhythmokie-assets"))
@@ -163,6 +205,9 @@ def main() -> int:
         if args.action == "target-os":
             info = target_os()
             print(info["os_slug"] if args.slug else json.dumps(info, indent=2) + "\n", end="")
+            return 0
+        if args.action == "version":
+            print(project_version(args.source))
             return 0
         if args.action == "record":
             record(args.source, args.image_assets)

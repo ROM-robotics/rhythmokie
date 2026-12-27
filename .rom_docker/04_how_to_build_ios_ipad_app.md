@@ -55,19 +55,27 @@ xcodebuild -project RhythmokiePad.xcodeproj \
 
 ## Archive နဲ့ TestFlight upload
 
+Repository root ကနေ `scripts/build_ios.py` ကို သုံးပါ။ Script က လက်ရှိ git tag
+(HEAD မှာ tag မရှိရင် `git describe --tags --abbrev=0` ရဲ့ အနီးစပ်ဆုံး tag၊ tag
+မရှိလုံးဝါ `pyproject.toml` version) ကို version အဖြစ်ယူပြီး archive နဲ့ IPA file
+အမည်ထဲ ထည့်ပေးပါတယ် —
+
 ```bash
-cd apple
-xcodebuild -project RhythmokiePad.xcodeproj \
-  -scheme RhythmokiePad \
-  -configuration Release \
-  -destination 'generic/platform=iOS' \
-  -archivePath build/RhythmokiePad.xcarchive \
-  archive
+python3 scripts/build_ios.py --team-id YOUR_TEAM_ID --method development
+# build/Rhythmokie-iOS-<tag>-arm64.xcarchive
+# build/Rhythmokie-iOS-<tag>-arm64.ipa
 ```
 
+- `<tag>` ဥပမာ — `v0.0.0` → `Rhythmokie-iOS-v0.0.0-arm64.xcarchive` နဲ့
+  `Rhythmokie-iOS-v0.0.0-arm64.ipa`
+- App Store Connect/TestFlight အတွက် `--method app-store-connect` သုံးပါ
+- Archive ပဲလိုရင် `--archive-only`, output folder ပြောင်းလိုရင် `--output build`
+  ထည့်ပါ
+- Script က macOS + Xcode လိုအပ်ပါတယ်; Linux မှာ run မရပါ
+
 Archive ပြီးရင် Xcode Organizer → Distribute App → **App Store Connect** → Upload
-လုပ်ပါ (သို့မဟုတ် `xcodebuild -exportArchive` ကို ExportOptions.plist နဲ့ သုံးပါ)။
-`Info.plist` မှာ `ITSAppUsesNonExemptEncryption = false` နဲ့
+လုပ်နိုင်ပါတယ် (သို့မဟုတ် `--method app-store-connect` နဲ့ IPA ထုတ်ပြီး Transporter
+ကနေ upload လုပ်ပါ)။ `Info.plist` မှာ `ITSAppUsesNonExemptEncryption = false` နဲ့
 `NSLocalNetworkUsageDescription` ပါပြီးသားဖြစ်ပါတယ်။ TestFlight build တွေက
 **90 days** သက်တမ်းရှိပါတယ်။
 

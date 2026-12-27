@@ -92,6 +92,18 @@ xcodebuild -project RhythmokiePad.xcodeproj \
   build
 ```
 
+Release archive/IPA ကို repository root ကနေ `scripts/build_ios.py` နဲ့ ထုတ်ပါ။
+File အမည်တွေမှာ လက်ရှိ git tag (သို့မဟုတ် အနီးစပ်ဆုံး tag) ပါပါတယ် —
+
+```bash
+python3 scripts/build_ios.py --team-id YOUR_TEAM_ID --method development
+# build/Rhythmokie-iOS-<tag>-arm64.xcarchive
+# build/Rhythmokie-iOS-<tag>-arm64.ipa
+```
+
+`--method app-store-connect`၊ `--archive-only` နဲ့ `--output <folder>` ကိုလည်း
+သုံးနိုင်ပါတယ်။
+
 ## Desktop နဲ့ Share လုပ်နည်း
 
 1. **Desktop app** မှာ သီချင်းတွေကို `Local audio tools` (သို့မဟုတ် YouTube
