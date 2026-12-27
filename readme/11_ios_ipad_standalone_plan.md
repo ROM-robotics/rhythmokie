@@ -66,6 +66,10 @@ restore လုပ်နိုင်တယ်)။
 - Songs folder ထဲက audio files၊ mode tracks (`vocal_on_rhythm_on`,
   `vocal_off_rhythm_on`, `vocal_on_rhythm_off`, `vocal_off_rhythm_off`),
   stems၊ `chords.json`/`lyrics.json`/`practice.json` တွေ ပါဝင်ပါတယ်။
+- Pack ထဲက WAV playback tracks/stems တွေကို export/send ချိန်မှာ lossless FLAC
+  (`.flac`, PCM 24-bit) အဖြစ် FFmpeg နဲ့ ပြောင်းပြီး `manifest.json`၊ `player`
+  နဲ့ `practice.json` ထဲက paths တွေကို `.flac` ဖြစ်အောင် rewrite လုပ်ပါတယ်။
+  Desktop library ထဲက မူရင်း WAV files တွေက မပြောင်းလဲပါဘူး။
 - `ZIP_STORED` ကို ရွေးရတဲ့ အကြောင်းရင်း — LAN ပေါ်မှာ decompress မလိုဘဲ
   အမြန်ပို့နိုင်ခြင်းနဲ့ iPad က external ZIP library မလိုဘဲ minimalist
   stored-ZIP reader (`StoredZipArchive`) နဲ့ ဖတ်နိုင်ခြင်း။

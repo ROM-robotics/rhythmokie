@@ -152,8 +152,10 @@ YouTube download/vocal separation တွေကို queue တစ်ခုတည
   `format: rhythmokie-backup`, `version: 1`) နဲ့လည်း compatible ဖြစ်ပါတယ်။
   ထပ်ဆောင်း `player` (`format: rhythmokie-playlist`) section က model-free iPad
   player အတွက် tracks/stems/lyrics/chords ကို ဖော်ပြပါတယ်။
-- Pack ကို `ZIP_STORED` နဲ့ ရေးထားလို့ LAN ပေါ်မှာ အမြန်ပို့နိုင်ပြီး iPad က
-  external ZIP library မလိုဘဲ ဖတ်နိုင်ပါတယ်။
+- Pack ထဲက WAV playback tracks/stems တွေကို lossless **FLAC** အဖြစ် ပြောင်းပြီး
+  `ZIP_STORED` နဲ့ ရေးထားလို့ LAN ပေါ်မှာ file size သိသိသာသာသေးပြီး iPad က
+  external ZIP library မလိုဘဲ ဖတ်နိုင်ပါတယ်။ Export/Send လုပ်ချိန် FLAC ပြောင်းရန်
+  FFmpeg ကို သုံးပြီး desktop library ထဲက မူရင်း WAV files တွေကို မပြောင်းပါဘူး။
 - **RKSHARE/1 protocol** — UDP broadcast discovery port **47831** (default) နဲ့
   TCP transfer port **47830** (default) ကို သုံးပါတယ်။ Connection က
   `RHYTHMOKIE-SHARE/1\n` magic နဲ့ စပြီး 4-byte big-endian length + 1-byte type

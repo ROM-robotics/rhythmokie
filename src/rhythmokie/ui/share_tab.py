@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QListWidget,
     QListWidgetItem,
+    QProgressBar,
     QPushButton,
     QVBoxLayout,
     QWidget,
@@ -30,6 +31,7 @@ from rhythmokie.share import (
     DEFAULT_DISCOVERY_PORT,
     DEFAULT_SHARE_PORT,
     SHARE_PROTOCOL_LABEL,
+    ShareError,
     ShareService,
     discover_peers,
     export_playlist_pack,
@@ -70,6 +72,9 @@ class ShareTab(QWidget):
 
     scan_finished = Signal(list)
     send_finished = Signal(bool, str)
+    send_progress = Signal(int, int)
+    send_status = Signal(str)
+    export_finished = Signal(bool, str)
     receive_finished = Signal(bool, str)
     event_message = Signal(str)
 
@@ -87,6 +92,9 @@ class ShareTab(QWidget):
         self.peers: list[dict] = []
         self._scanning = False
         self._sending = False
+        self._exporting = False
+        self._send_cancel = threading.Event()
+        self._send_label = ""
         self._last_error = ""
         self.device_name = str(
             self.settings.value("share/device_name")
@@ -104,6 +112,9 @@ class ShareTab(QWidget):
         self._build()
         self.scan_finished.connect(self._on_scan_finished)
         self.send_finished.connect(self._on_send_finished)
+        self.send_progress.connect(self._on_send_progress)
+        self.send_status.connect(self._set_activity)
+        self.export_finished.connect(self._on_export_finished)
         self.receive_finished.connect(self._on_receive_finished)
         self.event_message.connect(self._set_activity)
         self.refresh_songs()
@@ -231,7 +242,21 @@ class ShareTab(QWidget):
         self.send_button.setObjectName("shareSendButton")
         self.send_button.clicked.connect(self._send_selected)
         export_buttons.addWidget(self.send_button)
+        self.cancel_send_button = QPushButton("Cancel send")
+        self.cancel_send_button.setObjectName("shareCancelSendButton")
+        self.cancel_send_button.clicked.connect(self._cancel_send)
+        self.cancel_send_button.setVisible(False)
+        export_buttons.addWidget(self.cancel_send_button)
         export_layout.addLayout(export_buttons)
+        self.send_progress_bar = QProgressBar()
+        self.send_progress_bar.setObjectName("shareSendProgress")
+        self.send_progress_bar.setRange(0, 1000)
+        self.send_progress_bar.setValue(0)
+        self.send_progress_bar.setTextVisible(True)
+        self.send_progress_bar.setFormat("%p%")
+        self.send_progress_bar.setFixedHeight(16)
+        self.send_progress_bar.setVisible(False)
+        export_layout.addWidget(self.send_progress_bar)
         devices_row = QHBoxLayout()
         devices_row.addWidget(QLabel("WiFi devices"))
         self.devices_list = QListWidget()
@@ -505,6 +530,8 @@ class ShareTab(QWidget):
     # -- export / send / import -----------------------------------------
 
     def _export_zip(self) -> None:
+        if self._exporting or self._sending:
+            return
         library = self._library()
         if library is None:
             self._set_activity("No library is open.")
@@ -527,23 +554,53 @@ class ShareTab(QWidget):
         )
         if not filename:
             return
+        self._exporting = True
+        self.export_button.setEnabled(False)
+        self.send_button.setEnabled(False)
+        self.send_progress_bar.setRange(0, 0)
+        self.send_progress_bar.setVisible(True)
+        self._set_activity(f"Preparing playlist pack for {Path(filename).name}…")
+        threading.Thread(
+            target=self._export_worker,
+            args=(library, Path(filename), song_ids, name),
+            name="rhythmokie-share-export",
+            daemon=True,
+        ).start()
+
+    def _export_worker(
+        self,
+        library,
+        destination: Path,
+        song_ids: list[str],
+        name: str,
+    ) -> None:
         try:
             saved = export_playlist_pack(
                 library,
-                Path(filename),
+                destination,
                 song_ids=song_ids,
                 playlist_name=name,
+                status=lambda message: self.send_status.emit(message),
             )
-        except (OSError, ValueError, KeyError, RuntimeError) as error:
-            self._set_activity(f"Cannot export playlist: {error}")
-            return
-        self._set_activity(
-            f"Exported {len(song_ids)} song(s) to {saved.name} "
-            f"({saved.stat().st_size / (1024 * 1024):.1f} MB)."
-        )
+            message = (
+                f"Exported {len(song_ids)} song(s) to {saved.name} "
+                f"({saved.stat().st_size / (1024 * 1024):.1f} MB)."
+            )
+            self.export_finished.emit(True, message)
+        except Exception as error:
+            self.export_finished.emit(False, f"Cannot export playlist: {error}")
+
+    def _on_export_finished(self, ok: bool, message: str) -> None:
+        self._exporting = False
+        self.export_button.setEnabled(True)
+        self.send_button.setEnabled(not self._sending)
+        self.send_progress_bar.setRange(0, 1000)
+        self.send_progress_bar.setValue(1000 if ok else 0)
+        self.send_progress_bar.setVisible(ok)
+        self._set_activity(message)
 
     def _send_selected(self) -> None:
-        if self._sending:
+        if self._sending or self._exporting:
             return
         library = self._library()
         if library is None:
@@ -564,14 +621,29 @@ class ShareTab(QWidget):
             return
         name = self.playlist_name.text().strip() or "Rhythmokie Playlist"
         self._sending = True
+        self._send_cancel = threading.Event()
+        self._send_label = f"'{name}' → {peer.get('name', host)}"
         self.send_button.setEnabled(False)
-        self._set_activity(f"Sending '{name}' to {peer.get('name', host)}…")
+        self.export_button.setEnabled(False)
+        self.cancel_send_button.setEnabled(True)
+        self.cancel_send_button.setVisible(True)
+        self.send_progress_bar.setRange(0, 1000)
+        self.send_progress_bar.setValue(0)
+        self.send_progress_bar.setVisible(True)
+        self._set_activity(f"Preparing {self._send_label}…")
         threading.Thread(
             target=self._send_worker,
-            args=(library, song_ids, name, host, port),
+            args=(library, song_ids, name, host, port, self._send_cancel),
             name="rhythmokie-share-send",
             daemon=True,
         ).start()
+
+    def _cancel_send(self) -> None:
+        if not self._sending:
+            return
+        self._send_cancel.set()
+        self.cancel_send_button.setEnabled(False)
+        self._set_activity("Cancelling send…")
 
     def _send_worker(
         self,
@@ -580,16 +652,29 @@ class ShareTab(QWidget):
         name: str,
         host: str,
         port: int,
+        cancel_event: threading.Event,
     ) -> None:
         temporary = Path(
             tempfile.mkdtemp(prefix=".share-send-", dir=str(library.root))
         )
         try:
+            def report(message: str) -> None:
+                if cancel_event.is_set():
+                    raise ShareError("Send cancelled.")
+                self.send_status.emit(message)
+
+            report(f"Preparing playlist pack for {host}:{port} ({len(song_ids)} song(s))…")
             pack = export_playlist_pack(
                 library,
                 temporary / "playlist.rkpack",
                 song_ids=song_ids,
                 playlist_name=name,
+                status=report,
+            )
+            if cancel_event.is_set():
+                raise ShareError("Send cancelled.")
+            self.send_status.emit(
+                f"Sending {self._send_label} ({pack.stat().st_size / (1024 * 1024):.1f} MB)…"
             )
             result = send_pack(
                 host,
@@ -597,6 +682,8 @@ class ShareTab(QWidget):
                 pack,
                 playlist_name=name,
                 sender_name=self.device_name,
+                progress=lambda sent, total: self.send_progress.emit(sent, total),
+                cancel_event=cancel_event,
             )
             songs = result.get("songs") or []
             message = (
@@ -605,13 +692,36 @@ class ShareTab(QWidget):
             )
             self.send_finished.emit(True, message)
         except Exception as error:
-            self.send_finished.emit(False, f"Cannot send playlist: {error}")
+            message = (
+                "Send cancelled."
+                if cancel_event.is_set()
+                else f"Cannot send playlist: {error}"
+            )
+            self.send_finished.emit(False, message)
         finally:
             shutil.rmtree(temporary, ignore_errors=True)
+
+    def _on_send_progress(self, sent: int, total: int) -> None:
+        if total <= 0:
+            return
+        percent = max(0, min(1000, int(sent * 1000 / total)))
+        self.send_progress_bar.setValue(percent)
+        self._set_activity(
+            f"Sending {self._send_label} · {sent / (1024 * 1024):.1f} / "
+            f"{total / (1024 * 1024):.1f} MB ({percent / 10:.0f}%)"
+        )
 
     def _on_send_finished(self, ok: bool, message: str) -> None:
         self._sending = False
         self.send_button.setEnabled(True)
+        self.export_button.setEnabled(True)
+        self.cancel_send_button.setEnabled(False)
+        self.cancel_send_button.setVisible(False)
+        if ok:
+            self.send_progress_bar.setRange(0, 1000)
+            self.send_progress_bar.setValue(1000)
+        else:
+            self.send_progress_bar.setVisible(False)
         self._set_activity(message)
 
     def _import_zip(self) -> None:

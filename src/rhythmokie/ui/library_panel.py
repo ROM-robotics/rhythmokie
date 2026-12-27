@@ -74,6 +74,11 @@ class LibraryPanel(QWidget):
         self._external_busy = False
         self._available = False
         self._active_percent: float | None = None
+        self._requested_root = Path(root).expanduser()
+        self._locked_error = ""
+        self._retry_timer = QTimer(self)
+        self._retry_timer.setInterval(1500)
+        self._retry_timer.timeout.connect(self._retry_locked_library)
         self._build()
         self.open_library(root)
 
@@ -217,19 +222,35 @@ class LibraryPanel(QWidget):
             if self.content_layout.direction() != direction:
                 self.content_layout.setDirection(direction)
 
+    def _retry_locked_library(self) -> None:
+        if self.controller is not None or not self._requested_root:
+            self._retry_timer.stop()
+            return
+        self.open_library(self._requested_root)
+
     def open_library(self, root: Path) -> bool:
         if self.controller and self.controller.busy:
             return False
-        if self.controller and root.expanduser().resolve() == self.controller.library.root:
+        requested = Path(root).expanduser()
+        if self.controller and requested.resolve() == self.controller.library.root:
             return True
         try:
-            replacement = QueueController(root, self)
+            replacement = QueueController(requested, self)
         except (OSError, RuntimeError, ValueError, sqlite3.Error) as error:
-            self.progress.emit(str(error))
-            self.counts.setText(str(error))
+            message = str(error)
+            self._requested_root = requested
+            self.counts.setText(f"Library not available: {message}")
+            if message != self._locked_error:
+                self._locked_error = message
+                self.progress.emit(message)
             if self.controller is None:
                 self._set_available(False)
+            if not self._retry_timer.isActive():
+                self._retry_timer.start()
             return False
+        self._locked_error = ""
+        self._retry_timer.stop()
+        self._requested_root = replacement.library.root
         if self.controller:
             self.controller.close()
             self.controller.deleteLater()
@@ -255,6 +276,7 @@ class LibraryPanel(QWidget):
 
     def _set_available(self, available: bool):
         self._available = available
+        self.urls.setEnabled(available)
         for button in (
             self.add_button,
             self.start_button,
@@ -344,6 +366,11 @@ class LibraryPanel(QWidget):
 
     def _add(self):
         if self.controller is None:
+            QMessageBox.warning(
+                self,
+                "Library not available",
+                self._locked_error or "The library is not open.",
+            )
             return
         try:
             added, skipped = self.controller.add(self.urls.toPlainText(), *self.options())

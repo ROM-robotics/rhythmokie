@@ -1,6 +1,7 @@
 import json
 import socket
 import sys
+import threading
 import types
 import wave
 import zipfile
@@ -37,6 +38,15 @@ def _fake_soundfile_if_missing(monkeypatch):
         monkeypatch.setitem(sys.modules, "soundfile", module)
 
 
+@pytest.fixture(autouse=True)
+def _fake_flac_conversion(monkeypatch):
+    def convert(source: Path, target: Path) -> None:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"fLaC" + source.read_bytes())
+
+    monkeypatch.setattr("rhythmokie.share.convert_wav_to_flac", convert)
+
+
 def _write_wav(path: Path) -> None:
     with wave.open(str(path), "wb") as handle:
         handle.setnchannels(1)
@@ -56,6 +66,7 @@ def _ready_song(library: Library, song_id="aaaaaaaaaaa", title="My Song"):
         "vocal_off_rhythm_off",
     ):
         _write_wav(folder / f"{name}.wav")
+    _write_wav(folder / "stem_vocals.wav")
     analysis = {
         "key": "C Major",
         "bpm": 120,
@@ -85,7 +96,7 @@ def _ready_song(library: Library, song_id="aaaaaaaaaaa", title="My Song"):
                 "vocal_off_rhythm_off",
             )
         },
-        "stems": {},
+        "stems": {"vocals": "stem_vocals.wav"},
         "lyrics": "lyrics.json",
         "separation": "Spleeter 2stems (CPU)",
         "separation_mode": "spleeter-2stems",
@@ -114,37 +125,56 @@ def test_export_playlist_pack_has_player_manifest_and_restores_features(tmp_path
     library = Library(tmp_path / "library")
     _ready_song(library)
     library.enqueue("https://youtu.be/bbbbbbbbbbb")  # queued songs are not included
+    progress = []
     pack = export_playlist_pack(
         library,
         tmp_path / "exports" / "my-playlist",
         song_ids=["aaaaaaaaaaa"],
         playlist_name="My Playlist",
+        status=progress.append,
     )
     assert pack.suffix == ".rkpack" and pack.is_file()
+    assert progress and all("FLAC" in message for message in progress)
     with zipfile.ZipFile(pack) as archive:
         assert all(info.compress_type == zipfile.ZIP_STORED for info in archive.infolist())
         manifest = json.loads(archive.read("manifest.json"))
         names = set(archive.namelist())
+        assert not any(name.endswith(".wav") for name in names)
         assert manifest["format"] == BACKUP_FORMAT
         player = manifest["player"]
         assert player["format"] == "rhythmokie-playlist"
         assert player["playlist"]["name"] == "My Playlist"
         song = player["songs"][0]
         assert song["title"] == "My Song"
-        assert song["audio"] == "songs/My Song/vocal_off_rhythm_on.wav"
-        assert song["tracks"]["vocal_on_rhythm_on"] == "songs/My Song/vocal_on_rhythm_on.wav"
+        assert song["audio"] == "songs/My Song/vocal_off_rhythm_on.flac"
+        assert song["tracks"]["vocal_on_rhythm_on"] == "songs/My Song/vocal_on_rhythm_on.flac"
+        assert song["stems"]["vocals"] == "songs/My Song/stem_vocals.flac"
         assert song["key"] == "C Major" and song["bpm"] == 120
         assert [chord["label"] for chord in song["chords"]] == ["C", "Am"]
         assert song["lyrics"]["status"] == "none"
         assert all(path in names for path in song["tracks"].values())
         assert song["audio"] in names
+        practice = json.loads(archive.read("songs/My Song/practice.json"))
+        assert set(practice["tracks"].values()) == {
+            f"{name}.flac"
+            for name in (
+                "vocal_on_rhythm_on",
+                "vocal_off_rhythm_on",
+                "vocal_on_rhythm_off",
+                "vocal_off_rhythm_off",
+            )
+        }
+        assert practice["stems"] == {"vocals": "stem_vocals.flac"}
+        assert "songs/My Song/stem_vocals.flac" in names
 
     restored = Library(tmp_path / "restored")
     assert restore_backup(restored, pack) == ["aaaaaaaaaaa"]
     result = restored.ready_result("aaaaaaaaaaa")
     assert result["title"] == "My Song"
     assert result["separation_mode"] == "spleeter-2stems"
+    assert result["audio"].endswith("vocal_off_rhythm_on.flac")
     assert Path(result["tracks"]["vocal_on_rhythm_on"]).is_file()
+    assert result["tracks"]["vocal_on_rhythm_on"].endswith(".flac")
     assert [chord["label"] for chord in result["analysis"]["chords"]] == ["C", "Am"]
 
 
@@ -205,7 +235,8 @@ def test_rkshare_service_receives_and_installs_pack(tmp_path):
         assert result["type"] == "result"
         assert result["songs"] == ["aaaaaaaaaaa"]
         assert result["playlist"] == "WiFi Pack"
-        assert progress and progress[-1][0] == pack.stat().st_size
+        assert progress[0] == (0, pack.stat().st_size)
+        assert progress[-1][0] == pack.stat().st_size
         assert target.get("aaaaaaaaaaa")["status"] == "ready"
         assert target.ready_result("aaaaaaaaaaa")["title"] == "My Song"
         # The temporary received archive is cleaned up after the handler returns.
@@ -213,6 +244,18 @@ def test_rkshare_service_receives_and_installs_pack(tmp_path):
     finally:
         service.stop()
     assert not service.running
+
+
+def test_send_pack_can_be_cancelled_before_connecting(tmp_path):
+    cancel = threading.Event()
+    cancel.set()
+    with pytest.raises(ShareError, match="Send cancelled"):
+        send_pack(
+            "127.0.0.1",
+            1,
+            tmp_path / "does-not-matter.rkpack",
+            cancel_event=cancel,
+        )
 
 
 def test_rkshare_receiver_reports_handler_failure_to_sender(tmp_path):

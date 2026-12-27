@@ -26,6 +26,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import socket
 import struct
 import subprocess
@@ -39,7 +40,14 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Callable
 
-from rhythmokie.backup import _safe_member, write_archive
+from rhythmokie.backup import (
+    BACKUP_FORMAT,
+    BACKUP_VERSION,
+    MANIFEST_NAME,
+    _posix,
+    _relative_to_root,
+    _safe_member,
+)
 from rhythmokie.library import Library
 
 SERVICE_NAME = "rhythmokie"
@@ -58,6 +66,8 @@ CHUNK_SIZE = 1024 * 1024
 FRAME_JSON = 1
 FRAME_BINARY = 2
 FRAME_END = 3
+PACK_AUDIO_SUFFIX = ".flac"
+FLAC_COMPRESSION_LEVEL = 8
 
 
 class ShareError(RuntimeError):
@@ -142,14 +152,191 @@ def build_player_manifest(
     }
 
 
+def _map_flac_relative(value: str) -> str:
+    path = PurePosixPath(str(value))
+    if path.suffix.lower() == ".wav":
+        return path.with_suffix(PACK_AUDIO_SUFFIX).as_posix()
+    return path.as_posix()
+
+
+def convert_wav_to_flac(source: Path, destination: Path) -> None:
+    """Losslessly convert one WAV file to FLAC with the bundled FFmpeg."""
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    partial = destination.with_name(destination.name + ".part")
+    command = [
+        shutil.which("ffmpeg") or "ffmpeg",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-y",
+        "-i",
+        str(source),
+        "-map_metadata",
+        "-1",
+        "-vn",
+        "-c:a",
+        "flac",
+        "-compression_level",
+        str(FLAC_COMPRESSION_LEVEL),
+        "-f",
+        "flac",
+        str(partial),
+    ]
+    try:
+        result = subprocess.run(command, capture_output=True, text=True)
+        if result.returncode != 0:
+            lines = (result.stderr or "").strip().splitlines()
+            detail = lines[-1] if lines else f"ffmpeg exited with code {result.returncode}"
+            raise RuntimeError(f"FLAC conversion failed for {source.name}: {detail}")
+        partial.replace(destination)
+    except FileNotFoundError as error:
+        raise RuntimeError(
+            "FFmpeg is required to convert playlist audio to FLAC."
+        ) from error
+    finally:
+        partial.unlink(missing_ok=True)
+
+
+def _rewrite_practice_for_flac(path: Path) -> dict:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if isinstance(data, dict):
+        for field in ("tracks", "stems"):
+            mapping = data.get(field)
+            if isinstance(mapping, dict):
+                data[field] = {
+                    str(name): _map_flac_relative(str(value))
+                    for name, value in mapping.items()
+                }
+    return data
+
+
+def _write_playlist_archive(
+    library: Library,
+    destination: Path,
+    songs: list[dict],
+    player: dict,
+    *,
+    status: Callable[[str], None] | None = None,
+) -> Path:
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    handle, temporary_name = tempfile.mkstemp(
+        prefix=".rhythmokie-pack-", suffix=".zip", dir=destination.parent
+    )
+    os.close(handle)
+    temporary_zip = Path(temporary_name)
+    try:
+        with tempfile.TemporaryDirectory(
+            prefix=".rhythmokie-pack-", dir=destination.parent
+        ) as workspace_name:
+            workspace = Path(workspace_name)
+            entries: list[dict] = []
+            archive_sources: dict[str, Path] = {}
+            wav_jobs: list[tuple[Path, str]] = []
+            for song in songs:
+                folder = library.song_directory(song)
+                folder_rel = (
+                    _relative_to_root(folder, library.root)
+                    if folder.exists()
+                    else _posix(song.get("folder") or f"songs/{song['id']}")
+                )
+                entry = dict(song)
+                entry["folder"] = folder_rel
+                for field in ("source", "audio", "metadata"):
+                    entry[field] = _posix(entry.get(field))
+                mapped_files: list[str] = []
+                file_map: dict[str, str] = {}
+                if folder.is_dir():
+                    for path in sorted(folder.rglob("*")):
+                        if not path.is_file() or path.is_symlink():
+                            continue
+                        try:
+                            resolved = path.resolve()
+                            resolved.relative_to(library.root)
+                        except (OSError, ValueError):
+                            continue
+                        relative = _relative_to_root(path, library.root)
+                        mapped = _map_flac_relative(relative)
+                        mapped_files.append(mapped)
+                        file_map[relative] = mapped
+                        if path.suffix.lower() == ".wav":
+                            wav_jobs.append((path, mapped))
+                        elif path.name == "practice.json":
+                            target = workspace / mapped
+                            target.parent.mkdir(parents=True, exist_ok=True)
+                            target.write_text(
+                                json.dumps(
+                                    _rewrite_practice_for_flac(path),
+                                    indent=2,
+                                    ensure_ascii=False,
+                                ),
+                                encoding="utf-8",
+                            )
+                            archive_sources[mapped] = target
+                        else:
+                            archive_sources[mapped] = path
+                entry["files"] = mapped_files
+                for field in ("source", "audio"):
+                    if entry.get(field) in file_map:
+                        entry[field] = file_map[entry[field]]
+                entries.append(entry)
+
+            total_jobs = len(wav_jobs)
+            for index, (source, mapped) in enumerate(wav_jobs, 1):
+                if status:
+                    convert_percent = int(index * 100 / max(1, total_jobs))
+                    status(
+                        f"Converting audio to FLAC ({index}/{total_jobs} · "
+                        f"{convert_percent}%) · {source.name}…"
+                    )
+                target = workspace / mapped
+                convert_wav_to_flac(source, target)
+                archive_sources[mapped] = target
+
+            player_songs = player.get("songs")
+            if isinstance(player_songs, list):
+                for item in player_songs:
+                    if not isinstance(item, dict):
+                        continue
+                    if isinstance(item.get("audio"), str):
+                        item["audio"] = _map_flac_relative(item["audio"])
+                    for field in ("tracks", "stems"):
+                        mapping = item.get(field)
+                        if isinstance(mapping, dict):
+                            item[field] = {
+                                str(name): _map_flac_relative(str(value))
+                                for name, value in mapping.items()
+                            }
+            manifest = {
+                "format": BACKUP_FORMAT,
+                "version": BACKUP_VERSION,
+                "created_at": datetime.now(timezone.utc).isoformat(),
+                "songs": entries,
+                "player": player,
+            }
+            with zipfile.ZipFile(
+                temporary_zip, "w", compression=zipfile.ZIP_STORED
+            ) as archive:
+                archive.writestr(
+                    MANIFEST_NAME,
+                    json.dumps(manifest, ensure_ascii=False, indent=2),
+                )
+                for relative, source in archive_sources.items():
+                    archive.write(source, relative)
+        temporary_zip.replace(destination)
+    finally:
+        temporary_zip.unlink(missing_ok=True)
+    return destination
+
+
 def export_playlist_pack(
     target,
     destination: Path,
     *,
     song_ids: list[str] | None = None,
     playlist_name: str | None = None,
+    status: Callable[[str], None] | None = None,
 ) -> Path:
-    """Export ready songs as a shareable ``.rkpack`` (stored ZIP) playlist."""
+    """Export ready songs as a smaller FLAC playlist pack (stored ZIP)."""
     library = _library(target)
     all_songs = library.songs()
     if song_ids is not None:
@@ -177,12 +364,12 @@ def export_playlist_pack(
     destination = Path(destination).expanduser()
     if destination.suffix.lower() not in (".rkpack", ".zip"):
         destination = destination.with_suffix(".rkpack")
-    return write_archive(
+    return _write_playlist_archive(
         library,
         destination,
         selected,
-        extra_manifest={"player": player},
-        compression=zipfile.ZIP_STORED,
+        player,
+        status=status,
     )
 
 
@@ -364,8 +551,15 @@ def send_pack(
     sender_name: str = "",
     progress: Callable[[int, int], None] | None = None,
     timeout: float = 60.0,
+    result_timeout: float = 600.0,
+    cancel_event: threading.Event | None = None,
 ) -> dict:
     """Send one playlist pack to a peer's RKSHARE/1 TCP port."""
+    def check_cancel() -> None:
+        if cancel_event is not None and cancel_event.is_set():
+            raise ShareError("Send cancelled.")
+
+    check_cancel()
     archive_path = Path(archive_path).expanduser()
     if not archive_path.is_file():
         raise ShareError("Playlist pack not found.")
@@ -393,14 +587,18 @@ def send_pack(
     }
     with socket.create_connection((host, int(port)), timeout=timeout) as sock:
         sock.settimeout(timeout)
+        check_cancel()
         sock.sendall(SHARE_MAGIC)
         _send_json(sock, offer)
         reply = _recv_json(sock)
         if not reply.get("ok") or reply.get("type") != "accept":
             raise ShareError(str(reply.get("error") or "The receiver rejected the playlist."))
+        if progress:
+            progress(0, size)
         sent = 0
         with archive_path.open("rb") as reader:
             while True:
+                check_cancel()
                 chunk = reader.read(CHUNK_SIZE)
                 if not chunk:
                     break
@@ -408,7 +606,10 @@ def send_pack(
                 sent += len(chunk)
                 if progress:
                     progress(sent, size)
+        check_cancel()
         _send_frame(sock, FRAME_END)
+        # The receiver extracts and verifies every track before replying.
+        sock.settimeout(result_timeout)
         result = _recv_json(sock)
     if not result.get("ok") or result.get("type") not in ("result", "error"):
         raise ShareError(str(result.get("error") or "The receiver could not install the playlist."))

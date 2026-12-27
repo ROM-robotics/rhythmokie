@@ -1,3 +1,5 @@
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -45,6 +47,15 @@ def share_tab(app, tmp_path, monkeypatch):
 
 def _ready(song_id: str, title: str) -> dict:
     return {"id": song_id, "title": title, "status": "ready"}
+
+
+def _wait_export(tab: ShareTab, app, timeout: float = 3.0) -> None:
+    deadline = time.monotonic() + timeout
+    while tab._exporting and time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(0.005)
+    app.processEvents()
+    assert not tab._exporting
 
 
 def test_share_tab_select_all_is_checked_by_default_and_tracks_items(share_tab, app):
@@ -98,7 +109,7 @@ def test_share_tab_export_uses_checked_songs_and_deselecting_all_blocks_export(
     app.processEvents()
     calls = []
 
-    def fake_export(lib, destination, *, song_ids, playlist_name):
+    def fake_export(lib, destination, *, song_ids, playlist_name, status=None):
         calls.append(list(song_ids))
         destination = Path(destination)
         destination.write_bytes(b"pack")
@@ -113,11 +124,32 @@ def test_share_tab_export_uses_checked_songs_and_deselecting_all_blocks_export(
     tab.songs_list.item(0).setCheckState(Qt.CheckState.Unchecked)
     app.processEvents()
     tab._export_zip()
+    _wait_export(tab, app)
     assert calls == [["bbbbbbbbbbb"]]
     assert "Exported 1 song(s)" in tab.activity.text()
 
     tab.select_all.setChecked(True)
     tab.select_all.setChecked(False)
     tab._export_zip()
+    app.processEvents()
     assert len(calls) == 1
     assert "Select at least one ready song" in tab.activity.text()
+
+
+def test_share_tab_shows_send_progress_and_can_cancel(share_tab, app):
+    tab, _library = share_tab
+    assert not tab.send_progress_bar.isVisible()
+    assert not tab.cancel_send_button.isVisible()
+    tab._sending = True
+    tab._send_cancel = threading.Event()
+    tab._send_label = "'Test' → iPad"
+    tab.send_progress.emit(512 * 1024 * 1024, 1024 * 1024 * 1024)
+    app.processEvents()
+    assert tab.send_progress_bar.value() == 500
+    assert "512.0 / 1024.0 MB" in tab.activity.text()
+    assert "(50%)" in tab.activity.text()
+    tab.cancel_send_button.setEnabled(True)
+    tab._cancel_send()
+    assert tab._send_cancel.is_set()
+    assert "Cancelling" in tab.activity.text()
+    tab._sending = False

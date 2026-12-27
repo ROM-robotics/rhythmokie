@@ -142,6 +142,10 @@ Disk ကနေလည်း ပို့နိုင်ပါတယ် — Deskto
   (`format: "rhythmokie-playlist"`, `version: 1`) containing playlist name and
   per-song `id/title/audio/tracks/stems/default_mode/duration/key/bpm/chords/
   lyrics/separation_mode/practice_ready`
+- **Audio inside packs**: WAV tracks/stems are converted to lossless FLAC
+  (`.flac`, PCM 24-bit) when exporting/sending, so the pack is much smaller while
+  desktop libraries keep their original WAV files. `AVAudioFile` plays the FLAC
+  files directly on iPadOS 17.
 - **Why stored ZIP**: fast LAN transfer + iPad က external ZIP library မလိုဘဲ
   ကိုယ်ပိုင် stored-ZIP reader နဲ့ ဖတ်နိုင်ဖို့
 
