@@ -9,7 +9,9 @@ lyrics, chords and playback state in real time.
 - QR scanner using `zxing-android-embedded` with runtime camera permission
 - **Portrait-only compact QR scanner**: the phone stays upright and the camera
   preview is a small centered square instead of a full-screen viewfinder
-- Rhythmokie launcher icon (legacy PNG mipmaps + adaptive icon for Android 8+)
+- Rhythmokie launcher icon (legacy PNG mipmaps + adaptive icon for Android 8+),
+  sharing the same artwork as desktop/iOS from `.rom_docker/rhythmokie.svg`
+  (regenerate with `python3 scripts/sync_icons.py`)
 - Manual stream URL fallback if camera permission is denied or the QR code is unavailable
 - Reads `/connect` manifest and subscribes to `/events` (HTTP + Server-Sent Events JSON)
 - Real-time UI:

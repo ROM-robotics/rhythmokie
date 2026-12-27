@@ -41,7 +41,8 @@ tracks/stems/lyrics/chords တွေကို ဖွင့်ပါတယ်။
 
 Desktop Share tab က—
 
-- ready songs ရွေးပြီး playlist အမည်နဲ့ `.rkpack` export
+- ready songs list အပေါ်က **Select all** checkbox (default checked) နဲ့ songs ရွေးပြီး
+  playlist အမည်နဲ့ `.rkpack` export
 - တူညီတဲ့ WiFi ပေါ်က device တွေကို UDP discovery + TCP probe နဲ့ ရှာ
 - pack ကို RKSHARE/1 နဲ့ ပို့
 - တခြား desktop/iPad ကနေ ပို့လာတဲ့ pack ကို လက်ခံပြီး
@@ -114,7 +115,8 @@ implement လုပ်ထားပါတယ်။
 1. Desktop မှာ သီချင်းတွေကို `Local audio tools`/YouTube queue နဲ့ prepare/separate လုပ်ပါ
 2. Desktop `Share` tab နဲ့ iPad `Share` tab နှစ်ခုလုံး WiFi receiver ON ထားပါ
 3. Desktop က `Scan WiFi` နှိပ်ပြီး iPad ကို ရွေးပါ
-4. Songs ရွေးပြီး `Send to device` နှိပ်ပါ → iPad `Playlists` ထဲ install ဖြစ်သွားပါမယ်
+4. Songs ရွေးပြီး (default က **Select all** checked) `Send to device` နှိပ်ပါ →
+   iPad `Playlists` ထဲ install ဖြစ်သွားပါမယ်
 5. iPad `Player` မှာ vocals/rhythm mode toggle၊ lyric/chord ကြည့်ပြီး ဖွင့်နိုင်ပါတယ်
 6. Desktop တစ်ခုက တခြား desktop ဆီ pack ပို့ရင်လည်း Share tab receiver က
    `restore_backup` နဲ့ ပြန်ထည့်ပေးပါတယ် — separation model ပြန် run စရာ မလို
@@ -130,7 +132,8 @@ implement လုပ်ထားပါတယ်။
   Spleeter/ONNX/models/scripts အားလုံး ဖြုတ်
 - **Phase 3 (Mac ပေါ်မှာ လုပ်ရန်)** — Xcode build/test/sign/archive၊ iPadOS 17
   device နှစ်လုံးပေါ် local network permission + RKSHARE transfer smoke test၊
-  TestFlight/App Store upload
+  TestFlight/App Store upload (`scripts/build_ios.py` က git tag ပါတဲ့
+  `Rhythmokie-iOS-<tag>-arm64.xcarchive`/`.ipa` ထုတ်ပေးပါတယ်)
 
 ## TestFlight
 
@@ -139,8 +142,10 @@ implement လုပ်ထားပါတယ်။
 - `Info.plist` မှာ `ITSAppUsesNonExemptEncryption = false` နဲ့
   `NSLocalNetworkUsageDescription` ထည့်ထားပါတယ်
 - Apple Developer Program (paid) + App Store Connect app record လိုပါတယ်
-- Mac ပေါ်မှာ Xcode → Any iOS Device (arm64) → Archive → Organizer →
-  Distribute App → App Store Connect → Upload
+- Mac ပေါ်မှာ repository root ကနေ `python3 scripts/build_ios.py --team-id <TEAM> --method app-store-connect`
+  run ပြီး `build/Rhythmokie-iOS-<tag>-arm64.ipa` ကို Transporter/App Store Connect ကနေ
+  upload လုပ်နိုင်ပါတယ် (သို့မဟုတ် Xcode → Any iOS Device (arm64) → Archive → Organizer →
+  Distribute App → App Store Connect → Upload)
 - Internal testers — team members; Beta App Review မလိုပါ
 - External testers — link ဖိတ်နိုင်ပြီး Beta App Review စစ်ပါတယ်
 - Build တစ်ခုချင်း **90 days** သက်တမ်းရှိပါတယ်
@@ -150,5 +155,6 @@ implement လုပ်ထားပါတယ်။
 Linux workspace မှာ Swift/Xcode toolchain မရှိလို့ project ကို compile, sign,
 archive, simulator/device run မလုပ်နိုင်ပါဘူး။ `tests/test_apple_scaffold.py` က
 project structure, tabs, plist, manifest keys, protocol constants, scheme နဲ့
-icon ကို စစ်ပေးပြီး `tests/test_share.py` က desktop pack/protocol ကို စစ်ပါတယ်။
-Mac build နည်းကို [`apple/README.md`](../apple/README.md) မှာ ကြည့်ပါ။
+icon ကို စစ်ပေးပြီး `tests/test_ios_build.py` က versioned archive/IPA naming နဲ့
+xcodebuild wiring ကို စစ်ပါတယ်။ `tests/test_share.py` က desktop pack/protocol ကို
+စစ်ပါတယ်။ Mac build နည်းကို [`apple/README.md`](../apple/README.md) မှာ ကြည့်ပါ။

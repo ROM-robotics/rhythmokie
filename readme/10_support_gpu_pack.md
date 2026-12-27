@@ -86,8 +86,9 @@ status အသစ်ကို ယူပါ။
 ### Build target နဲ့ Support target မတူနိုင်တဲ့အကြောင်း
 
 AppImage filename နဲ့ `build-info.json` ထဲက OS က **builder image target OS**
-(ဥပမာ Ubuntu 26.04) ဖြစ်ပြီး Support tab ရဲ့ `Target:` က **AppImage run နေတဲ့ host OS**
-ကို ဖတ်တာပါ။ ဥပမာ Ubuntu 26.04 builder နဲ့ ထုတ်ထားတဲ့ AppImage ကို Ubuntu 22.04
+(ဥပမာ Ubuntu 26.04) ဖြစ်ပြီး filename မှာ git tag/version လည်း ပါပါတယ်။
+Support tab ရဲ့ `Target:` က **AppImage run နေတဲ့ host OS** ကို ဖတ်တာပါ။ ဥပမာ Ubuntu 26.04
+builder နဲ့ ထုတ်ထားတဲ့ AppImage ကို Ubuntu 22.04
 host ပေါ် run ရင် Support tab က `Ubuntu 22.04` ကို ပြပြီး `ubuntu22` pack ကို ရွေးပါလိမ့်မယ်။
 
 Build time မှာ စီစဉ်ထားတာတွေက—
@@ -263,7 +264,7 @@ Pack ZIP ကြီးတွေကို git မထည့်ပါနဲ့—`.r
   ဖြစ်နေပါမယ်။
 - **Support tab က `Ubuntu 22.04` ပြနေတယ်၊ ကျွန်တော် AppImage filename က 26.04** —
   Support target က runtime host OS `/etc/os-release` ကို ဖတ်တာပါ။
-  AppImage filename က builder target OS ဖြစ်ပါတယ်။
+  AppImage filename က builder target OS နဲ့ git tag/version ဖြစ်ပါတယ်။
 - **Windows 11 pack က ~1 KB ပဲ** — မှန်ပါတယ်။ Windows pack က driver instructions
   only ဖြစ်ပြီး Windows portable app ထဲမှာ XLANCE weights နဲ့ CUDA runtime ပါပြီးသားပါ။
 

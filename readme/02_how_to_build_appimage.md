@@ -107,6 +107,14 @@ download/checksum verify လုပ်ပြီးမှ GPU models နှစ်�
 မရှိရင် GPU mode ကို မဖွင့်ပါဘူး။ Windows portable build မှာတော့ XLANCE weights/CUDA
 runtime ကို bundle ထဲ ထည့်ထားပါတယ်။
 
+## App icon
+
+AppImage ရဲ့ app icon ကို `.rom_docker/rhythmokie.svg` (canonical source) နဲ့
+`.rom_docker/rhythmokie.png` ကနေ install လုပ်ပါတယ်။ `build_app.sh` က PNG ကို
+AppDir root နဲ့ `usr/share/icons/hicolor/256x256/apps/rhythmokie.png` ထဲ ထည့်ပြီး
+SVG ကို scalable icon အဖြစ် install ပါတယ်။ Icon ပြင်ရင် `python3 scripts/sync_icons.py`
+run ပြီး AppImage ကို ပြန် build ပါ။
+
 ## GPU Support Pack ZIP ဖန်တီးခြင်း
 
 Base AppImage မှာ Spleeter CPU အပြင် GPU stack မပါတော့ဘဲ XLANCE MSR GPU feature ကို

@@ -71,9 +71,8 @@ class EqualizerWidget(QWidget):
         height = self.height()
         gap = 3.0
         bar_width = max(2.0, (width - 4.0 - gap * (self._bars - 1)) / self._bars)
-        color = QColor(COLORS["indicator_active"] if self._active else COLORS["indicator_inactive"])
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(color)
+        painter.setBrush(QColor(COLORS["equalizer_bar"]))
         for index, level in enumerate(self.bar_heights()):
             x = 2.0 + index * (bar_width + gap)
             bar_height = max(3.0, level * (height - 6.0))

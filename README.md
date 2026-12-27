@@ -97,6 +97,9 @@ Ready ဖြစ်ပြီးသားပုဒ်တွေကို offline �
   **touch / click ၃ ချက်** — သီချင်းကို queue/table ထဲကနေ remove လုပ်ပြီး
   library folder ကိုပါ ဖျက်ပါတယ်။ လက်ရှိ process လုပ်နေတဲ့ သီချင်းကိုတော့
   Cancel current မလုပ်ခင် remove မလုပ်နိုင်ပါဘူး။
+- **Clear playlists** (trash icon) — confirmation မေးပြီး songs အားလုံးနဲ့
+  သူတို့ရဲ့ library folders/files ကို ဖျက်ပါတယ်။ Queue busy ဖြစ်နေစဉ်
+  သို့မဟုတ် list ဗလာဖြစ်နေရင် button က disabled ဖြစ်ပါတယ်။
 - App ပိတ်လိုက်ရင် လက်ရှိပုဒ်ကို cancel လုပ်ပြီး စာရင်းကို သိမ်းထားပါတယ်။
   Crash ဖြစ်သွားတဲ့ unfinished jobs ကို ပြန်ဖွင့်ချိန် Queued အဖြစ် ပြန်ထားပါတယ်။
   Queue ကို ဆက်လုပ်ဖို့ **Start / Resume** နှိပ်ပါ။
@@ -158,7 +161,9 @@ YouTube download/vocal separation တွေကို queue တစ်ခုတည
   verify → result JSON အစဉ်အတိုင်း ပို့ပါတယ်။
 - Tab ထဲမှာ receiver ON/OFF၊ device/IP/port/protocol status၊ ready songs list၊
   `Scan WiFi` device discovery၊ `Export pack…`၊ `Send to device` နဲ့ disk ကနေ
-  `.rkpack`/ZIP `Import` လုပ်နိုင်ပါတယ်။ လက်ခံရရှိတဲ့ pack ကို desktop library ထဲ
+  `.rkpack`/ZIP `Import` လုပ်နိုင်ပါတယ်။ Ready songs list အပေါ်က **Select all**
+  checkbox က default checked ဖြစ်ပြီး export/send လုပ်ရင် ရွေးထားတဲ့ songs တွေကိုပဲ
+  ထည့်ပါတယ်။ လက်ခံရရှိတဲ့ pack ကို desktop library ထဲ
   `restore_backup` နဲ့ ပြန်ထည့်ပေးလို့ stems/lyrics/chords features တွေ
   separation model ပြန် run စရာမလိုဘဲ ပြန်ရပါတယ်။
 - Computer/device တွေက တူညီတဲ့ WiFi/LAN ပေါ်မှာ ရှိရပါမယ်။ Firewall ရှိရင် default
@@ -285,6 +290,23 @@ Lyrics စာမျက်နှာကို **fit size** နဲ့ အငြိ�
 - Cancel/crash အချိန် incomplete temporary/cache/export folders ကျန်နိုင်ပါတယ်။
   Completed manifest မရှိတဲ့ cache ကို နောက် job မှာ ပြန်မသုံးပါ။ App ပိတ်ထားချိန်မှာ
   application cache ထဲက `rhythmokie-*` temporary folders တွေကို ဖျက်နိုင်ပါတယ်။
+
+## App icon (platform အားလုံး တူညီ)
+
+Linux AppImage၊ Windows executable၊ Android launcher နဲ့ iPad/iOS AppIcon အားလုံးကို
+`.rom_docker/rhythmokie.svg` တစ်ခုတည်းကနေ generate ပါတယ်။ Icon ပြင်ပြီး platform
+asset အားလုံးကို update/verify လုပ်ရန် repository root မှာ—
+
+```bash
+python3 scripts/sync_icons.py          # regenerate all platform icon assets
+python3 scripts/sync_icons.py --check  # fail if committed assets are out of sync
+```
+
+Generated files — `.rom_docker/rhythmokie.png`/`rhythmokie.ico` (Linux/Windows)၊
+`src/rhythmokie/resources/rhythmokie.png` (runtime window icon)၊
+`apple/RhythmokiePad/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png`
+(iOS) နဲ့ `android_client_app/app/src/main/res/mipmap-*/ic_launcher.png` (Android)။
+Platform build တစ်ခုခုကို ပြန် build လုပ်မှ icon အသစ်ပါမယ်။
 
 ## Development
 

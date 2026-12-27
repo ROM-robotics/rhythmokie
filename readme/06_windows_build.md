@@ -69,6 +69,14 @@ GUI executable က console subsystem နဲ့ build ပြီး console ကိ
 ဒါကြောင့် frozen background worker ရဲ့ JSON stdout protocol ဆက်အလုပ်လုပ်ပါတယ်။
 Windows executable က unsigned portable build ဖြစ်ပြီး installer/MSIX မဟုတ်ပါ။
 
+## App icon
+
+Windows executable icon က `.rom_docker/rhythmokie.ico` (16/24/32/48/64/128/256 px) ကို
+PyInstaller `--icon` နဲ့ ထည့်ထားပြီး runtime window icon
+`src/rhythmokie/resources/rhythmokie.png` ကိုလည်း bundle ထဲ ထည့်ပါတယ်။ နှစ်ခုလုံးကို
+canonical `.rom_docker/rhythmokie.svg` ကနေ `python3 scripts/sync_icons.py` နဲ့
+generate ပါတယ်။ Icon ပြင်ရင် sync လုပ်ပြီး Windows build ကို ပြန် run ပါ။
+
 References: [CUDA 12.8 PyTorch wheels](https://download.pytorch.org/whl/cu128/),
 [FFmpeg distribution hash](https://github.com/microsoft/winget-pkgs/blob/master/manifests/g/Gyan/FFmpeg/7.1.1/Gyan.FFmpeg.installer.yaml),
 [Padauk source](https://github.com/silnrsi/font-padauk/tree/306e1a9b83343829f62f6720103c9d86d86a262d).

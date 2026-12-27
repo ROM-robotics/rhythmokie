@@ -78,6 +78,14 @@ GUI executable က console subsystem နဲ့ build ပြီး console ကိ
 ဒါကြောင့် frozen background worker ရဲ့ JSON stdout protocol ဆက်အလုပ်လုပ်ပါတယ်။
 Windows executable က unsigned portable build ဖြစ်ပြီး installer/MSIX မဟုတ်ပါ။
 
+## App icon
+
+Windows executable icon က `.rom_docker/rhythmokie.ico` (16/24/32/48/64/128/256 px) ကို
+PyInstaller `--icon` နဲ့ ထည့်ထားပြီး runtime window icon
+`src/rhythmokie/resources/rhythmokie.png` ကိုလည်း bundle ထဲ ထည့်ပါတယ်။ နှစ်ခုလုံးကို
+canonical `.rom_docker/rhythmokie.svg` ကနေ `python3 scripts/sync_icons.py` နဲ့
+generate ပါတယ်။ Icon ပြင်ရင် sync လုပ်ပြီး Windows build ကို ပြန် run ပါ။
+
 Linux အတွက် [02_how_to_build_app.md](02_how_to_build_app.md) နဲ့ iOS/iPad အတွက်
 [04_how_to_build_ios_ipad_app.md](04_how_to_build_ios_ipad_app.md) ကို ကြည့်ပါ။
 

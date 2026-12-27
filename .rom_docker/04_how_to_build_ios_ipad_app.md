@@ -73,6 +73,14 @@ python3 scripts/build_ios.py --team-id YOUR_TEAM_ID --method development
   ထည့်ပါ
 - Script က macOS + Xcode လိုအပ်ပါတယ်; Linux မှာ run မရပါ
 
+## App icon
+
+iPad app icon က `apple/RhythmokiePad/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png`
+ဖြစ်ပြီး Apple လိုအပ်ချက်အရ opaque 1024×1024 RGB PNG ဖြစ်ပါတယ်။ အဲဒါကို
+canonical `.rom_docker/rhythmokie.svg` ကနေ ဖြည့်ထားတဲ့ `#E8E9F4` နောက်ခံပေါ်မှာ
+`python3 scripts/sync_icons.py` နဲ့ generate ပါတယ်။ Icon ပြင်ရင် sync လုပ်ပြီး
+archive/IPA ကို ပြန် build ပါ။
+
 Archive ပြီးရင် Xcode Organizer → Distribute App → **App Store Connect** → Upload
 လုပ်နိုင်ပါတယ် (သို့မဟုတ် `--method app-store-connect` နဲ့ IPA ထုတ်ပြီး Transporter
 ကနေ upload လုပ်ပါ)။ `Info.plist` မှာ `ITSAppUsesNonExemptEncryption = false` နဲ့

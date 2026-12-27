@@ -16,6 +16,7 @@ COLORS = {
     "button_primary_foreground": "#FFFFFF",
     "indicator_active": "#FC532B",
     "indicator_inactive": "#C6C6C6",
+    "equalizer_bar": "#FFFFFF",
     "button_primary_hover": "#E64722",
     "button_primary_pressed": "#CC3D1C",
     "button_secondary": "#E8E9F4",

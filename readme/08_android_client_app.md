@@ -8,7 +8,10 @@ lyrics/chords ကို real time ပြပေးတဲ့ **Kotlin native Andro
 - **QR Scanner** — `zxing-android-embedded` နဲ့ phone camera ကနေ desktop tab ရဲ့ QR ကို scan
   - **Portrait-only** — ဖုန်းကို ထောင်ပြီးပဲ scan လုပ်ရပါမယ်
   - Camera preview ကို screen အပြည့်မလုပ်ဘဲ အလယ်မှာ သေးငယ်တဲ့ square card အနေနဲ့ ပြထားပါတယ်
-- App launcher icon (legacy PNG + adaptive icon) ပါပါတယ်
+- App launcher icon (legacy PNG + adaptive icon) ပါပါတယ် — desktop နဲ့ တူညီတဲ့
+  canonical `.rom_docker/rhythmokie.svg` ကနေ `python3 scripts/sync_icons.py` နဲ့
+  `mipmap-*/ic_launcher.png` တွေကို generate ပြီး adaptive foreground/background က
+  အဲဒီ artwork/colors ကို သုံးပါတယ်
 - Connect screen ရဲ့ လမ်းညွှန်စာသားကို မြန်မာလိုရေးထားပါတယ်
 - **Manual URL fallback** — camera မရှိရင် သို့မဟုတ် permission ငြင်းထားရင်
   `http://<ip>:<port>/connect?protocol=http-sse` ကို ကိုယ်တိုင်ထည့်နိုင်

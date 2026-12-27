@@ -104,6 +104,10 @@ python3 scripts/build_ios.py --team-id YOUR_TEAM_ID --method development
 `--method app-store-connect`၊ `--archive-only` နဲ့ `--output <folder>` ကိုလည်း
 သုံးနိုင်ပါတယ်။
 
+App icon (`AppIcon-1024.png`) ကို desktop နဲ့ တူညီတဲ့ `.rom_docker/rhythmokie.svg`
+ကနေ `python3 scripts/sync_icons.py` နဲ့ generate ပါတယ်။ Icon ပြင်ရင် sync လုပ်ပြီး
+IPA ကို ပြန် build ပါ။
+
 ## Desktop နဲ့ Share လုပ်နည်း
 
 1. **Desktop app** မှာ သီချင်းတွေကို `Local audio tools` (သို့မဟုတ် YouTube
